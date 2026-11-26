@@ -14,6 +14,12 @@
       addresses: "ADDRESS",
       clientDomains: "DOMAIN",
       secrets: "SECRET",
+      cookies: "COOKIE",
+      connections: "CONNECTION",
+      structuredIDs: "ID",
+      deviceAddresses: "MAC",
+      urls: "URL",
+      cloudResources: "CLOUD",
       publicIPs: "IP_PUBLIC",
       manual: "MASK",
       custom: "CUSTOM"
@@ -32,7 +38,7 @@
 
     function normalizeValue(category, value) {
       const text = String(value);
-      if (["identities", "emails", "phones", "addresses", "clientDomains", "internalIPs", "publicIPs", "hostnames"].includes(category)) {
+      if (["identities", "emails", "phones", "addresses", "clientDomains", "internalIPs", "publicIPs", "hostnames", "structuredIDs", "deviceAddresses", "urls", "cloudResources"].includes(category)) {
         return text.toLowerCase();
       }
       return text;
@@ -241,6 +247,12 @@
       return false;
     }
 
+    function safeFieldValue(value) {
+      const v = String(value).trim().replace(/^['"]|['"]$/g, "");
+      if (v.length < 4) return true;
+      return /^(?:true|false|null|none|undefined|redacted|masked|example|sample|changeme|\*+|<[^>]+>|\$\{[^}]+}|%[^%]+%)$/i.test(v);
+    }
+
     function validateConfig(config) {
       if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Configuration must be a JSON object.");
       const cleanList = (name, value, maxLength) => {
@@ -260,17 +272,30 @@
       if (!Array.isArray(config.customRules)) throw new Error("Custom rules must be a JSON array.");
       if (config.customRules.length > MAX_CUSTOM_RULES) throw new Error("Custom rules are limited to " + MAX_CUSTOM_RULES + " entries.");
       for (const [index, rule] of config.customRules.entries()) {
-        if (!rule || typeof rule.name !== "string" || typeof rule.regex !== "string" || typeof rule.replacement !== "string") {
-          throw new Error("Custom rule " + (index + 1) + " must contain string name, regex, and replacement values.");
+        if (!rule || typeof rule.name !== "string" || typeof rule.replacement !== "string") {
+          throw new Error("Custom rule " + (index + 1) + " must contain a name and replacement value.");
         }
         if (rule.name.length > 80) throw new Error("Custom rule " + (index + 1) + " has a name longer than 80 characters.");
-        if (!rule.regex || rule.regex.length > MAX_CUSTOM_REGEX_LENGTH) throw new Error("Custom rule " + (index + 1) + " must have a regex between 1 and " + MAX_CUSTOM_REGEX_LENGTH + " characters.");
         if (!rule.replacement || rule.replacement.length > 200 || /[\r\n\0]/.test(rule.replacement)) throw new Error("Custom rule " + (index + 1) + " has an invalid replacement token.");
+        const matchType = rule.matchType === "exact" ? "exact" : "regex";
+        const exactText = matchType === "exact" && typeof rule.text === "string" ? rule.text : "";
+        const regex = matchType === "exact" ? escapeRegex(exactText) : rule.regex;
+        if (typeof regex !== "string" || !regex || regex.length > MAX_CUSTOM_REGEX_LENGTH) {
+          throw new Error("Custom rule " + (index + 1) + " must have a match value between 1 and " + MAX_CUSTOM_REGEX_LENGTH + " characters.");
+        }
+        if (matchType === "exact" && (/\0/.test(exactText) || exactText.length > MAX_CUSTOM_REGEX_LENGTH)) throw new Error("Custom rule " + (index + 1) + " has invalid exact text.");
         const flags = typeof rule.flags === "string" ? rule.flags : "gi";
         if (!/^[dgimsuvy]*$/.test(flags) || flags.includes("y")) throw new Error("Custom rule " + rule.name + " has unsupported flags.");
         const finalFlags = flags.includes("g") ? flags : flags + "g";
-        try { new RegExp(rule.regex, finalFlags); } catch (error) { throw new Error("Invalid regex in custom rule " + rule.name + ": " + error.message); }
-        clean.customRules.push({ name: rule.name.trim() || "custom", regex: rule.regex, replacement: rule.replacement, flags: finalFlags });
+        try { new RegExp(regex, finalFlags); } catch (error) { throw new Error("Invalid regex in custom rule " + rule.name + ": " + error.message); }
+        clean.customRules.push({
+          name: rule.name.trim() || "custom",
+          regex,
+          replacement: rule.replacement,
+          flags: finalFlags,
+          matchType,
+          ...(matchType === "exact" ? { text: exactText } : {})
+        });
       }
       return clean;
     }
@@ -390,6 +415,40 @@
       return output;
     }
 
+    function maskNamedFields(text, state, keyPattern, category, prefix, label) {
+      let output = String(text);
+      const quoted = new RegExp("(^|[^A-Za-z0-9_])([\\\"']?)(" + keyPattern + ")\\2(\\s*[:=]\\s*)([\\\"'])([^\\\"'\\r\\n]{4,500})\\5", "gim");
+      output = output.replace(quoted, (all, before, keyQuote, key, separator, valueQuote, value) => {
+        if (safeFieldValue(value)) return all;
+        return before + keyQuote + key + keyQuote + separator + valueQuote + maskValue(state, category, value, { prefix, label }) + valueQuote;
+      });
+      const unquoted = new RegExp("(^|[^A-Za-z0-9_])([\\\"']?)(" + keyPattern + ")\\2(\\s*[:=]\\s*)(?![\\\"'])([^\\s,\\r\\n]{4,500})", "gim");
+      output = output.replace(unquoted, (all, before, keyQuote, key, separator, value) => {
+        if (safeFieldValue(value)) return all;
+        return before + keyQuote + key + keyQuote + separator + maskValue(state, category, value, { prefix, label });
+      });
+      return output;
+    }
+
+    function applyFieldAwareData(text, state) {
+      let output = String(text);
+
+      output = output.replace(/(^|\r?\n)([ \t]*(?:Authorization|Proxy-Authorization)[ \t]*:[ \t]*)([^\r\n]{4,500})/gim,
+        (all, lineStart, prefix, value) => safeFieldValue(value) ? all : lineStart + prefix + maskValue(state, "secrets", value, { prefix: "AUTH", label: "Authorization header" }));
+      output = output.replace(/(^|\r?\n)([ \t]*(?:Cookie|Set-Cookie)[ \t]*:[ \t]*)([^\r\n]{4,2000})/gim,
+        (all, lineStart, prefix, value) => safeFieldValue(value) ? all : lineStart + prefix + maskValue(state, "cookies", value, { prefix: "COOKIE", label: "Cookie header" }));
+      output = maskNamedFields(
+        output,
+        state,
+        "connection[_-]?string|connectionString|database[_-]?(?:url|uri)|db[_-]?url|dsn",
+        "connections",
+        "CONNECTION",
+        "Connection string"
+      );
+
+      return output;
+    }
+
     function applyPersonalData(text, state, enabled = true) {
       if (!enabled) return text;
       let output = String(text);
@@ -503,13 +562,24 @@
       let output = text;
       for (const rule of config.customRules) {
         const re = new RegExp(rule.regex, rule.flags);
-        output = output.replace(re, (...args) => {
+        output = replaceOutsideTokens(output, state, re, (...args) => {
           const full = args[0];
           if (!full || state.byToken.has(full)) return full;
           return maskValue(state, "custom", full, { template: rule.replacement, label: rule.name });
         });
       }
       return output;
+    }
+
+    function replaceOutsideTokens(text, state, regex, replacer) {
+      const tokens = state.entries.map(entry => entry.token).filter(token => String(text).includes(token)).sort((a, b) => b.length - a.length);
+      if (!tokens.length) return String(text).replace(regex, replacer);
+      const tokenPattern = new RegExp("(" + tokens.map(escapeRegex).join("|") + ")", "g");
+      return String(text).split(tokenPattern).map(part => {
+        if (state.byToken.has(part)) return part;
+        regex.lastIndex = 0;
+        return part.replace(regex, replacer);
+      }).join("");
     }
 
     function countLiteral(text, value) {
@@ -586,12 +656,30 @@
         if (!WELL_KNOWN_USERS.has(match[1].toLowerCase())) add("Username", match[1], "identities", "USER", "Suggested username");
       }
 
+      const structuredIdPattern = /(?:^|[^a-z0-9_])["']?(?:tenant[_-]?id|workspace[_-]?id|customer[_-]?id|session[_-]?id|account[_-]?id|request[_-]?id|correlation[_-]?id|trace[_-]?id)["']?\s*[:=]\s*["']?([a-z0-9][a-z0-9._:@\/-]{3,200})["']?/gim;
+      while ((match = structuredIdPattern.exec(source))) add("Structured ID", match[1], "structuredIDs", "ID", "Structured identifier");
+
+      const macPattern = /\b(?:[0-9A-F]{2}[:-]){5}[0-9A-F]{2}\b/gi;
+      while ((match = macPattern.exec(source))) add("MAC address", match[0], "deviceAddresses", "MAC", "MAC address");
+
+      const arnPattern = /\barn:(?:aws|aws-us-gov|aws-cn):[^\s<>\"']{6,500}/gi;
+      while ((match = arnPattern.exec(source))) add("Cloud resource ID", match[0], "cloudResources", "CLOUD", "Cloud resource ID");
+      const azureResourcePattern = /\/subscriptions\/[0-9a-f-]{36}(?:\/[^\s<>\"']+){1,20}/gi;
+      while ((match = azureResourcePattern.exec(source))) add("Cloud resource ID", match[0], "cloudResources", "CLOUD", "Cloud resource ID");
+
+      const urlPattern = /https?:\/\/[^\s<>\"']{3,2000}/gi;
+      while ((match = urlPattern.exec(source))) {
+        const value = match[0].replace(/[).,\]}]+$/, "");
+        add("URL", value, "urls", "URL", "URL");
+      }
+
       return Array.from(found.values()).sort((a, b) => a.type.localeCompare(b.type) || a.value.localeCompare(b.value));
     }
 
     function applySuggestions(text, suggestions, state) {
       let output = String(text);
-      for (const suggestion of suggestions || []) {
+      const ordered = Array.from(suggestions || []).sort((a, b) => String(b?.value || "").length - String(a?.value || "").length);
+      for (const suggestion of ordered) {
         if (!suggestion || !suggestion.value) continue;
         const escaped = escapeRegex(suggestion.value);
         let re;
@@ -606,14 +694,10 @@
     function applyManualValues(text, values, state) {
       let output = String(text);
       for (const raw of values || []) {
-        const value = String(raw).trim();
+        const value = String(raw);
         if (!value) continue;
-        const startsWithWord = /^[a-z0-9_]/i.test(value);
-        const endsWithWord = /[a-z0-9_]$/i.test(value);
-        const prefix = startsWithWord ? "(^|[^A-Za-z0-9_])" : "()";
-        const suffix = endsWithWord ? "(?=$|[^A-Za-z0-9_])" : "";
-        const re = new RegExp(prefix + "(" + escapeRegex(value) + ")" + suffix, "g");
-        output = output.replace(re, (all, before, matched) => before + maskValue(state, "manual", matched, { prefix: "MASK", label: "Manual selection", reviewed: true }));
+        const re = new RegExp(escapeRegex(value), "g");
+        output = replaceOutsideTokens(output, state, re, matched => maskValue(state, "manual", matched, { prefix: "MASK", label: "Manual selection", reviewed: true }));
       }
       return output;
     }
@@ -621,7 +705,10 @@
     function sanitizeChunk(text, rawConfig, options, state) {
       const config = validateConfig(rawConfig);
       let output = String(text);
-      if (options.secrets) output = applySecrets(output, state);
+      if (options.secrets) {
+        output = applyFieldAwareData(output, state);
+        output = applySecrets(output, state);
+      }
       output = applyPersonalData(output, state, options.identities);
       output = applyDomains(output, config, state, options);
       output = applyIdentityFormats(output, config, state, options);
@@ -668,7 +755,7 @@
     }
 
     function countTokens(text, state) {
-      const counts = { internalIPs: 0, identities: 0, emails: 0, phones: 0, addresses: 0, clientDomains: 0, secrets: 0, publicIPs: 0, custom: 0 };
+      const counts = { internalIPs: 0, identities: 0, emails: 0, phones: 0, addresses: 0, clientDomains: 0, secrets: 0, cookies: 0, connections: 0, structuredIDs: 0, deviceAddresses: 0, urls: 0, cloudResources: 0, publicIPs: 0, custom: 0 };
       const source = String(text);
       for (const entry of state.entries) {
         let at = 0;
@@ -756,7 +843,11 @@
       check("Filename is excluded while domain remains a domain", !dottedSuggestions.some(item => item.value === "Acrobat.exe") && dottedSuggestions.some(item => item.type === "Unknown domain" && item.value === "something.com"));
       const manualState = createState();
       const manuallyMasked = applyManualValues("Adobe AdobeARM adobe", ["Adobe"], manualState);
-      check("Manual exact-word masking is reversible", manuallyMasked === "<MASK_1> AdobeARM adobe" && manualState.entries[0].reviewed === true && restore(manuallyMasked, manualState) === "Adobe AdobeARM adobe");
+      check("Manual partial-text masking is reversible", manuallyMasked === "<MASK_1> <MASK_1>ARM adobe" && manualState.entries[0].reviewed === true && restore(manuallyMasked, manualState) === "Adobe AdobeARM adobe");
+      const protectedTokenState = createState();
+      const protectedToken = maskValue(protectedTokenState, "identities", "analyst", { prefix: "USER" });
+      const protectedTokenResult = applyManualValues(protectedToken + " USER-data", ["USER"], protectedTokenState);
+      check("Manual partial masking never changes existing tokens", protectedTokenResult === protectedToken + " <MASK_1>-data");
       const personalState = createState();
       const personalFixture = "- `office@vpdima[.]rs`\n- +381 26 516 777\n- Milosa Velikog 150, 11320 Velika Plana, Serbia";
       const personalMasked = sanitizeChunk(personalFixture, config, options, personalState);
@@ -769,6 +860,23 @@
       const phoneKey = entryKey("phones", "+381 26 516 777");
       const partlyUnmasked = unmaskValues(personalMasked, personalState, [phoneKey]);
       check("One masked value can be unmasked", partlyUnmasked.includes("+381 26 516 777") && partlyUnmasked.includes("<EMAIL_1>") && partlyUnmasked.includes("<ADDRESS_1>") && !personalState.entries.some(entry => entry.category === "phones"));
+      const fieldState = createState();
+      const fieldFixture = "Authorization: Basic QWxhZGRpbjpPcGVuU2VzYW1l\nCookie: session=abc123xyz\nconnection_string=postgres://dbuser:dbpass@db.internal/app";
+      const fieldMasked = sanitizeChunk(fieldFixture, config, { ...options, publicIPs: false }, fieldState);
+      check("Field-aware authorization is masked", fieldMasked.includes("Authorization: <AUTH_1>") && !fieldMasked.includes("QWxhZGRpbjpPcGVuU2VzYW1l"));
+      check("Field-aware cookie is masked", fieldMasked.includes("Cookie: <COOKIE_1>") && !fieldMasked.includes("session=abc123xyz"));
+      check("Field-aware connection string is masked", fieldMasked.includes("connection_string=<CONNECTION_1>") && !fieldMasked.includes("dbpass"));
+      check("Field-aware values remain reversible", restore(fieldMasked, fieldState) === fieldFixture);
+      const reviewFixture = "tenant_id=customer-prod-001\nmac=00:1A:2B:3C:4D:5E\nurl=https://portal.example/path?q=private\nsource=4.234.34.123\narn:aws:iam::123456789012:role/SecurityRole";
+      const infrastructureSuggestions = detectSuggestions(reviewFixture, config);
+      check("Infrastructure identifiers are suggested for review", ["Structured ID", "MAC address", "URL", "Cloud resource ID", "Public IP"].every(type => infrastructureSuggestions.some(item => item.type === type)));
+      const infrastructureState = createState();
+      const infrastructureMasked = applySuggestions(reviewFixture, infrastructureSuggestions, infrastructureState);
+      check("Selected infrastructure suggestions are reversible", infrastructureState.entries.length >= 4 && restore(infrastructureMasked, infrastructureState) === reviewFixture);
+      const exactRuleConfig = validateConfig({ clientDomains: [], netbiosDomains: [], iocAllowlist: [], customRules: [{ name: "case", matchType: "exact", text: "CASE.123", replacement: "<CASE_{n}>", flags: "gi" }] });
+      const exactRuleState = createState();
+      const exactRuleMasked = sanitizeChunk("CASE.123 caseX123", exactRuleConfig, options, exactRuleState);
+      check("Friendly exact-text custom rule is literal", exactRuleMasked === "<CASE_1> caseX123");
       let oversizedRuleRejected = false;
       try {
         validateConfig({ clientDomains: [], netbiosDomains: [], iocAllowlist: [], customRules: [{ name: "too-long", regex: "a".repeat(MAX_CUSTOM_REGEX_LENGTH + 1), replacement: "<MASK_{n}>" }] });

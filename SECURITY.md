@@ -11,6 +11,7 @@
 - No input, mapping, configuration, or review decision is written to cookies, local storage, session storage, or IndexedDB.
 - Local file reads require an explicit file selection. File sizes and imported configuration counts are limited.
 - Downloaded filenames are fixed by the application and cannot be supplied by log content.
+- Review decisions and custom rules remain in page memory only; they are not persisted automatically.
 
 ## Security review result
 
@@ -19,6 +20,8 @@ The release contains no detected network call, dynamic code execution, inline ev
 ## Important limitations
 
 - Log-Sani is a pattern-based sanitizer, not a DLP product. It can miss an unfamiliar sensitive format or produce a false positive.
+- Field-aware detection depends on recognizable labels such as `Authorization`, `Cookie`, `connection_string`, or `tenant_id`; unusual field names may require a custom rule.
+- Public infrastructure values are presented for review because they can be sensitive or useful investigation evidence.
 - Always review the final sanitized output before sharing it.
 - Restore-key files contain the original sensitive data in plain JSON. Store and transfer them as confidential material.
 - Custom rules are regular expressions executed in the browser. Only import trusted configuration files, and avoid expressions with excessive backtracking.
@@ -28,7 +31,7 @@ The release contains no detected network call, dynamic code execution, inline ev
 ## Public-release checklist
 
 1. Distribute the complete ZIP without removing or renaming required files.
-2. Run **Developer options → Run safety tests** and confirm every test passes.
+2. Open **Optional tools and settings**, run the safety tests, and confirm every test passes.
 3. Review source changes for new network APIs, remote URLs, HTML-rendering sinks, and storage APIs.
 4. Publish checksums for release ZIPs when distributing them outside a trusted channel.
 5. Use a private security advisory process for vulnerability reports rather than asking reporters to post sensitive details publicly.

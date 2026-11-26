@@ -8,6 +8,8 @@
 
 Log-Sani runs locally in that browser tab. It does not require installation, a web server, or an internet connection.
 
+Select **How to use** in the application header, or open `help.html`, for the separate in-app guide.
+
 ## 2. Sanitize text
 
 1. Paste the original log, alert, timeline, or ticket text into the left panel.
@@ -30,20 +32,31 @@ Log-Sani automatically masks high-confidence sensitive values, including:
 - international phone numbers beginning with `+`;
 - high-confidence postal-address lines;
 - configured client domains and NetBIOS domains;
-- common credentials, access tokens, bearer tokens, JWTs, and private keys.
+- common credentials, access tokens, bearer tokens, JWTs, and private keys;
+- authorization and cookie headers, plus labelled database and connection-string fields.
 
-Potential investigation evidence is placed in **Review suggestions** instead of being changed automatically. This includes public IP addresses, unknown domains, likely hostnames, and some standalone usernames.
+Potential investigation evidence is placed in **Review suggestions** instead of being changed automatically. This includes public IP addresses, URLs, MAC addresses, cloud resource IDs, structured identifiers, unknown domains, likely hostnames, and some standalone usernames.
 
-Light-green tokens were masked automatically. Amber tokens were masked after a manual or review decision.
+Light-green tokens were masked automatically. Amber tokens were masked after a review decision. Purple tokens were created with **Mask selected text**.
 
 ## 4. Mask any word or phrase
 
-1. Highlight the exact word or phrase in the left input panel.
+1. Highlight the exact characters in the left input panel. You may select part of a word, punctuation, or whitespace.
 2. Select **Mask selected text**.
 
-The selected value is replaced everywhere as `<MASK_n>`. Matching is case-sensitive and uses whole-word boundaries where appropriate.
+The selected characters are replaced everywhere as `<MASK_n>`. Matching is case-sensitive and does not require a complete word.
 
-## 5. Unmask one value
+## 5. Search and remove text
+
+- Use **Search original text** with **Previous** and **Next** to move through exact text, spaces, or symbols.
+- **Remove selected** deletes only the highlighted occurrence.
+- **Remove all matches** deletes every exact occurrence of the highlighted characters.
+
+Removal works with ordinary text, spaces, line breaks, namespaces, and unusual symbols such as ``.
+
+## 6. Unmask one value
+
+To use your own replacement, type it in the Replacement column and click Apply. It changes every matching occurrence. Use mask returns to the normal numbered token. Rules are saved with Save settings; Open settings reuses them automatically. Settings contain original values and should be kept private. Replacements must be unique and must not already occur in the original input, to keep restoration unambiguous.
 
 In the **Masked values** table, select **Unmask** beside the value you want to restore.
 
@@ -51,9 +64,9 @@ That unique value is restored in every occurrence. Other masked values stay mask
 
 Select **Clear everything** to reset masking, review, and unmask choices.
 
-## 6. Save or restore sanitized text
+## 7. Save or restore sanitized text
 
-Open **Advanced: open/save files and restore original text** to use these functions:
+Open **Optional tools and settings** to use these functions:
 
 - **Open a local log file** reads a supported text file into the page.
 - **Save sanitized text** downloads the current sanitized result.
@@ -63,24 +76,33 @@ Open **Advanced: open/save files and restore original text** to use these functi
 
 The restore-key JSON file contains the original sensitive values. Treat it as confidential and never send it with sanitized text.
 
-## 7. Configure detection
+## 8. Configure detection
 
-Open **Optional: edit detection rules**.
+Custom masking rules are always visible above **Optional tools and settings**. Detection lists and file actions are inside the optional section.
 
 - **Client domain list:** DNS domains that should be masked automatically. Enter one per line.
 - **Client NetBIOS domain list:** account prefixes such as `EUR` in `EUR\username`.
 - **IOC allowlist:** public IPs, domains, or CIDR ranges that should remain visible.
-- **Custom rules:** advanced JavaScript regular expressions for organization-specific formats.
+- **Custom masking rules:** organization-specific exact text or JavaScript regular expressions.
 
-Use **Save these settings** to download a configuration file and **Open saved settings** to load it later.
+To add a custom rule:
+
+1. Enter a short rule name.
+2. Choose **Exact text** for an ordinary literal value, or **Regular expression** for a pattern.
+3. Enter the text or pattern and the replacement token. Use `{n}` to add a unique number, for example `<CASE_{n}>`.
+4. Choose **Add rule** and sanitize the text again.
+
+Rules are listed below the form and can be removed individually. They exist only in the current tab unless you save the settings file.
+
+Use **Save settings** to download a configuration file and **Open settings** to load it later.
 
 Only load configuration and restore-key files that you created or trust. A badly designed custom regular expression can make processing slow or cause the tab to stop responding.
 
-## 8. Built-in safety tests
+## 9. Built-in safety tests
 
-Open **Optional: edit detection rules**, expand **Developer options**, and select **Run safety tests**. A release should show every test as `PASS` before use.
+Open **Optional tools and settings** and select **Run safety tests**. A release should show every test as `PASS` before use.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 - If the page has no design or buttons do not work, extract the whole ZIP again and keep the files together.
 - If copying is blocked, use **Save sanitized text** or allow clipboard access for the local page.
@@ -88,7 +110,7 @@ Open **Optional: edit detection rules**, expand **Developer options**, and selec
 - If legitimate evidence is masked, use **Unmask** for that row.
 - If the tab becomes slow, reduce the input size and remove complex custom regular expressions.
 
-## 10. Privacy checklist before sharing
+## 11. Privacy checklist before sharing
 
 1. Review every amber suggestion.
 2. Search the result for client names, usernames, email addresses, phone numbers, and public IPs that may be sensitive.

@@ -5,14 +5,21 @@
     const ui = {
       input: $("input"), output: $("output"), status: $("status"), progress: $("progress"),
       inputSize: $("inputSize"), outputSize: $("outputSize"),
-      sanitizeBtn: $("sanitizeBtn"), maskSelectionBtn: $("maskSelectionBtn"), copyBtn: $("copyBtn"), restoreBtn: $("restoreBtn"),
+      sanitizeBtn: $("sanitizeBtn"), maskSelectionBtn: $("maskSelectionBtn"),
+      removeSelectionBtn: $("removeSelectionBtn"), removeAllMatchesBtn: $("removeAllMatchesBtn"),
+      searchText: $("searchText"), searchPreviousBtn: $("searchPreviousBtn"), searchNextBtn: $("searchNextBtn"), searchSummary: $("searchSummary"),
+      copyBtn: $("copyBtn"), restoreBtn: $("restoreBtn"),
       loadFileBtn: $("loadFileBtn"), downloadBtn: $("downloadBtn"),
       downloadMappingBtn: $("downloadMappingBtn"), loadMappingBtn: $("loadMappingBtn"),
       clearBtn: $("clearBtn"), fileInput: $("fileInput"), mappingInput: $("mappingInput"),
       countInternal: $("countInternal"), countIdentity: $("countIdentity"),
       countDomain: $("countDomain"), countSecret: $("countSecret"), countPublic: $("countPublic"),
       clientDomains: $("clientDomains"), netbiosDomains: $("netbiosDomains"),
-      iocAllowlist: $("iocAllowlist"), customRules: $("customRules"),
+      iocAllowlist: $("iocAllowlist"), customRuleName: $("customRuleName"),
+      customRuleType: $("customRuleType"), customRuleValue: $("customRuleValue"),
+      customRuleReplacement: $("customRuleReplacement"), customRuleIgnoreCase: $("customRuleIgnoreCase"),
+      addCustomRuleBtn: $("addCustomRuleBtn"), clearCustomRulesBtn: $("clearCustomRulesBtn"),
+      customRulesEmpty: $("customRulesEmpty"), customRulesTable: $("customRulesTable"), customRulesBody: $("customRulesBody"),
       exportConfigBtn: $("exportConfigBtn"), importConfigBtn: $("importConfigBtn"),
       configInput: $("configInput"), testsBtn: $("testsBtn"), testsResult: $("testsResult"),
       reviewPanel: $("reviewPanel"), reviewSummary: $("reviewSummary"), reviewBody: $("reviewBody"),
@@ -29,6 +36,10 @@
     const reviewDecisions = new Map();
     const manualMasks = new Map();
     const unmaskOverrides = new Map();
+    let customRules = [];
+    let replacementRules = [];
+    let searchMatches = [];
+    let searchIndex = -1;
     let working = false;
 
     function setStatus(message, type = "normal") {
@@ -48,9 +59,6 @@
     }
 
     function configFromUI() {
-      let customRules;
-      try { customRules = JSON.parse(ui.customRules.value || "[]"); }
-      catch (error) { throw new Error("Custom rules JSON is invalid: " + error.message); }
       return SanitizerEngine.validateConfig({
         clientDomains: SanitizerEngine.parseList(ui.clientDomains.value),
         netbiosDomains: SanitizerEngine.parseList(ui.netbiosDomains.value),
@@ -65,24 +73,159 @@
         format: "log-sani-config",
         version: 1,
         exportedAt: new Date().toISOString(),
-        options: optionsFromUI(),
+        replacementRules,
         ...config
       };
     }
 
     function applyConfig(config) {
       const clean = SanitizerEngine.validateConfig(config);
+      const replacements = validateReplacementRules(config.replacementRules || []);
       ui.clientDomains.value = clean.clientDomains.join("\n");
       ui.netbiosDomains.value = clean.netbiosDomains.join("\n");
       ui.iocAllowlist.value = clean.iocAllowlist.join("\n");
-      ui.customRules.value = JSON.stringify(clean.customRules.map(({ name, regex, replacement, flags }) => ({ name, regex, replacement, ...(flags !== "gi" ? { flags } : {}) })), null, 2);
+      customRules = clean.customRules.slice();
+      replacementRules = replacements;
+      renderCustomRules();
+    }
+
+    function validateReplacementRules(rules) {
+      if (!Array.isArray(rules) || rules.length > 500) throw new Error("Replacement rules must be a list of at most 500 entries.");
+      const clean = rules.map(rule => {
+        if (!rule || typeof rule.original !== "string" || typeof rule.replacement !== "string" || !rule.original || !rule.replacement.trim() || rule.original.length > 5000 || rule.replacement.length > 200 || /[\r\n\0<>]/.test(rule.replacement)) throw new Error("Each replacement needs original text and a replacement of 1–200 characters without line breaks or angle brackets.");
+        if (rule.original === rule.replacement) throw new Error("Replacement must differ from the original value.");
+        return { original: rule.original, replacement: rule.replacement };
+      });
+      if (new Set(clean.map(rule => rule.original)).size !== clean.length) throw new Error("Each original can have only one replacement rule.");
+      clean.forEach((rule, index) => {
+        clean.forEach((other, otherIndex) => {
+          if (index !== otherIndex && (rule.replacement.includes(other.replacement) || other.replacement.includes(rule.replacement))) throw new Error("Replacement values must be distinct and cannot contain one another.");
+          if (other.original.includes(rule.replacement)) throw new Error("A replacement cannot occur inside an original rule value.");
+        });
+      });
+      return clean;
+    }
+
+    function applyReplacementRules(text) {
+      let result = text;
+      for (const rule of replacementRules) {
+        if (ui.input.value.includes(rule.replacement)) throw new Error("Replacement already exists in the input: " + rule.replacement + ". Choose another value to keep restoration unambiguous.");
+        const entries = state.entries.filter(entry => entry.original === rule.original && result.includes(entry.token));
+        if (!entries.length && result.includes(rule.original)) {
+          result = SanitizerEngine.applyManualValues(result, [rule.original], state);
+          entries.push(...state.entries.filter(entry => entry.original === rule.original && result.includes(entry.token)));
+        }
+        if (!entries.length) continue;
+        const first = entries[0];
+        if (first.token === rule.replacement) continue;
+        if (state.entries.some(entry => !entries.includes(entry) && (entry.token.includes(rule.replacement) || rule.replacement.includes(entry.token)))) throw new Error("Replacement conflicts with another masked value.");
+        for (const entry of entries) {
+          result = result.split(entry.token).join(rule.replacement);
+          state.byToken.delete(entry.token);
+          state.byValue.set(SanitizerEngine.entryKey(entry.category, entry.original), rule.replacement);
+        }
+        first.token = rule.replacement;
+        first.label = "Custom replacement";
+        state.entries = state.entries.filter(entry => !entries.includes(entry) || entry === first);
+        state.byToken.set(first.token, first);
+      }
+      return result;
+    }
+
+    async function changeReplacement(entry, value) {
+      try {
+        const rules = replacementRules.filter(rule => rule.original !== entry.original);
+        if (value.trim()) rules.push({ original: entry.original, replacement: value.trim() });
+        const clean = validateReplacementRules(rules);
+        if (value.trim() && ui.input.value.includes(value.trim())) throw new Error("That replacement already exists in the original text. Choose a different value.");
+        replacementRules = clean;
+        renderReplacementRules();
+        await sanitize();
+      } catch (error) { setStatus(error.message, "error"); }
+    }
+
+    function renderCustomRules() {
+      renderReplacementRules();
+      ui.customRulesBody.replaceChildren();
+      customRules.forEach((rule, index) => {
+        const tr = document.createElement("tr");
+        const name = document.createElement("td");
+        const match = document.createElement("td");
+        const replacement = document.createElement("td");
+        const action = document.createElement("td");
+        const matchCode = document.createElement("code");
+        const replacementCode = document.createElement("code");
+        const remove = document.createElement("button");
+        name.textContent = rule.name;
+        matchCode.textContent = rule.matchType === "exact" ? "Exact: " + rule.text : "Regex: " + rule.regex;
+        replacementCode.textContent = rule.replacement;
+        match.appendChild(matchCode);
+        replacement.appendChild(replacementCode);
+        remove.type = "button";
+        remove.textContent = "Remove";
+        remove.setAttribute("aria-label", "Remove custom rule " + rule.name);
+        remove.addEventListener("click", () => {
+          customRules.splice(index, 1);
+          renderCustomRules();
+          setStatus("Custom rule removed.", "success");
+        });
+        action.appendChild(remove);
+        tr.append(name, match, replacement, action);
+        ui.customRulesBody.appendChild(tr);
+      });
+      ui.customRulesEmpty.classList.toggle("hidden", customRules.length > 0);
+      ui.customRulesTable.classList.toggle("hidden", customRules.length === 0);
+      ui.clearCustomRulesBtn.disabled = customRules.length === 0;
+    }
+
+    function renderReplacementRules() {
+      const container = $("replacementRulesList");
+      container.replaceChildren();
+      replacementRules.forEach(rule => {
+        const row = document.createElement("div");
+        const label = document.createElement("code");
+        label.textContent = rule.original + " → " + rule.replacement;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Remove replacement";
+        remove.addEventListener("click", async () => {
+          replacementRules = replacementRules.filter(item => item !== rule);
+          renderReplacementRules();
+          if (ui.input.value) await sanitize();
+        });
+        row.append(label, remove);
+        container.appendChild(row);
+      });
+    }
+
+    function addCustomRule() {
+      const name = ui.customRuleName.value.trim() || "Custom rule";
+      const matchType = ui.customRuleType.value === "regex" ? "regex" : "exact";
+      const value = ui.customRuleValue.value;
+      const replacement = ui.customRuleReplacement.value.trim();
+      if (!value) { setStatus("Enter the text or pattern this rule should match.", "error"); return; }
+      if (!replacement) { setStatus("Enter a replacement token.", "error"); return; }
+      const flags = ui.customRuleIgnoreCase.checked ? "gi" : "g";
+      const candidate = matchType === "exact"
+        ? { name, matchType, text: value, replacement, flags }
+        : { name, matchType, regex: value, replacement, flags };
+      try {
+        const validated = SanitizerEngine.validateConfig({ clientDomains: [], netbiosDomains: [], iocAllowlist: [], customRules: [candidate] }).customRules[0];
+        customRules.push(validated);
+        renderCustomRules();
+        ui.customRuleName.value = "";
+        ui.customRuleValue.value = "";
+        setStatus("Custom rule added. It will run the next time you sanitize.", "success");
+      } catch (error) { setStatus(error.message, "error"); }
     }
 
     function renderReview(text) {
       const labels = {
         internalIPs: "Internal IP", identities: "Identity", clientDomains: "Client domain",
         emails: "Email", phones: "Phone number", addresses: "Postal address",
-        secrets: "Secret", publicIPs: "Public IP", manual: "Manual selection", custom: "Custom rule"
+        secrets: "Secret", cookies: "Cookie header", connections: "Connection string",
+        structuredIDs: "Structured identifier", deviceAddresses: "MAC address", urls: "URL",
+        cloudResources: "Cloud resource ID", publicIPs: "Public IP", manual: "Manual selection", custom: "Custom rule"
       };
       const rows = state.entries.map(entry => {
         let occurrences = 0;
@@ -111,7 +254,22 @@
         originalCode.textContent = row.entry.original;
         replacementCode.textContent = row.entry.token;
         original.appendChild(originalCode);
-        replacement.appendChild(replacementCode);
+        const replacementInput = document.createElement("input");
+        replacementInput.type = "text";
+        replacementInput.className = "replacement-input";
+        replacementInput.maxLength = 200;
+        replacementInput.placeholder = "Replace with…";
+        replacementInput.value = replacementRules.find(rule => rule.original === row.entry.original)?.replacement || "";
+        replacementInput.setAttribute("aria-label", "Custom replacement for " + row.entry.original);
+        const applyButton = document.createElement("button");
+        applyButton.type = "button";
+        applyButton.textContent = "Apply";
+        applyButton.addEventListener("click", () => changeReplacement(row.entry, replacementInput.value));
+        const resetButton = document.createElement("button");
+        resetButton.type = "button";
+        resetButton.textContent = "Use mask";
+        resetButton.addEventListener("click", () => changeReplacement(row.entry, ""));
+        replacement.append(replacementCode, replacementInput, applyButton, resetButton);
         times.textContent = String(row.occurrences);
         copyValueButton.type = "button";
         copyValueButton.className = "copy-value";
@@ -136,7 +294,7 @@
         ["internalIPs"],
         ["identities", "emails", "phones", "addresses"],
         ["clientDomains"],
-        ["secrets"]
+        ["secrets", "cookies", "connections"]
       ];
       const badges = [ui.countInternal, ui.countIdentity, ui.countDomain, ui.countSecret];
       categoryGroups.forEach((categories, index) => {
@@ -144,6 +302,23 @@
         const categoryOccurrences = categoryRows.reduce((sum, row) => sum + row.occurrences, 0);
         badges[index].textContent = String(categoryRows.length);
         badges[index].title = categoryRows.length + " unique; " + categoryOccurrences + " total replacements";
+      });
+      updateIocCount();
+      updateCategoryVisuals();
+    }
+
+    function updateIocCount() {
+      const maskedIocs = currentReviewRows.filter(row => ["publicIPs", "structuredIDs", "deviceAddresses", "urls", "cloudResources"].includes(row.entry.category)).length;
+      const totalIocs = maskedIocs + currentSuggestions.length;
+      ui.countPublic.textContent = String(totalIocs);
+      ui.countPublic.title = maskedIocs + " reviewed and masked; " + currentSuggestions.length + " waiting for review";
+      updateCategoryVisuals();
+    }
+
+    function updateCategoryVisuals() {
+      [ui.countInternal, ui.countIdentity, ui.countDomain, ui.countSecret, ui.countPublic].forEach(badge => {
+        const category = badge.closest(".category");
+        if (category) category.classList.toggle("has-results", Number(badge.textContent) > 0);
       });
     }
 
@@ -172,8 +347,7 @@
       const total = currentSuggestions.reduce((sum, item) => sum + item.occurrences, 0);
       ui.suggestionsSummary.textContent = currentSuggestions.length + " possible value" + (currentSuggestions.length === 1 ? "" : "s") + ", " + total + " occurrence" + (total === 1 ? "" : "s");
       ui.suggestionsPanel.classList.toggle("hidden", currentSuggestions.length === 0);
-      ui.countPublic.textContent = String(currentSuggestions.length);
-      ui.countPublic.title = currentSuggestions.length + " value" + (currentSuggestions.length === 1 ? "" : "s") + " waiting for review";
+      updateIocCount();
       ui.selectAllSuggestionsBtn.textContent = "Select all";
     }
 
@@ -188,7 +362,7 @@
       if (!selected.length) { setStatus("Select at least one suggested value first.", "error"); return; }
       selected.forEach(item => reviewDecisions.set(item.key, "mask"));
       const selectedKeys = new Set(selected.map(item => item.key));
-      const updated = SanitizerEngine.applySuggestions(outputText, selected, state);
+      const updated = applyReplacementRules(SanitizerEngine.applySuggestions(outputText, selected, state));
       currentSuggestions = currentSuggestions.filter(item => !selectedKeys.has(item.key));
       renderOutput(updated);
       renderSuggestions();
@@ -215,14 +389,62 @@
     async function maskSelectedInputText() {
       const start = ui.input.selectionStart;
       const end = ui.input.selectionEnd;
-      const value = ui.input.value.slice(start, end).trim();
-      if (!value) { setStatus("Highlight a word or phrase in the left panel first.", "error"); return; }
-      if (value.length > 5000) { setStatus("The selected text is too long. Select a word or shorter phrase.", "error"); return; }
+      const value = ui.input.value.slice(start, end);
+      if (!value) { setStatus("Highlight text in the left panel first. You can select part of a word.", "error"); return; }
+      if (value.length > 5000) { setStatus("The selected text is too long. Select a shorter section.", "error"); return; }
       for (const [key, item] of unmaskOverrides) {
         if (item.original === value) unmaskOverrides.delete(key);
       }
       manualMasks.set(value, value);
       await sanitize();
+    }
+
+    async function removeSelectedInputText(removeAll = false) {
+      const start = ui.input.selectionStart;
+      const end = ui.input.selectionEnd;
+      const value = ui.input.value.slice(start, end);
+      if (!value) { setStatus("Highlight the exact characters to remove first. Spaces and symbols are supported.", "error"); return; }
+      const source = ui.input.value;
+      const occurrences = source.split(value).length - 1;
+      ui.input.value = removeAll ? source.split(value).join("") : source.slice(0, start) + source.slice(end);
+      const cursor = removeAll ? Math.min(start, ui.input.value.length) : start;
+      ui.input.setSelectionRange(cursor, cursor);
+      updateInputSize();
+      updateSearchMatches();
+      if (outputText && ui.input.value) await sanitize();
+      else {
+        renderOutput("");
+        setStatus(removeAll ? occurrences + " exact occurrence" + (occurrences === 1 ? " was" : "s were") + " removed." : "The selected characters were removed.", "success");
+      }
+    }
+
+    function updateSearchMatches() {
+      const query = ui.searchText.value;
+      searchMatches = [];
+      searchIndex = -1;
+      if (query) {
+        const source = ui.input.value.toLocaleLowerCase();
+        const needle = query.toLocaleLowerCase();
+        let at = 0;
+        while ((at = source.indexOf(needle, at)) !== -1) {
+          searchMatches.push(at);
+          at += Math.max(needle.length, 1);
+        }
+      }
+      ui.searchSummary.textContent = searchMatches.length + " match" + (searchMatches.length === 1 ? "" : "es");
+      ui.searchPreviousBtn.disabled = searchMatches.length === 0;
+      ui.searchNextBtn.disabled = searchMatches.length === 0;
+    }
+
+    function moveSearch(direction) {
+      if (!searchMatches.length) { updateSearchMatches(); }
+      if (!searchMatches.length) return;
+      searchIndex = (searchIndex + direction + searchMatches.length) % searchMatches.length;
+      const start = searchMatches[searchIndex];
+      const end = start + ui.searchText.value.length;
+      ui.input.focus();
+      ui.input.setSelectionRange(start, end);
+      ui.searchSummary.textContent = (searchIndex + 1) + " of " + searchMatches.length;
     }
 
     function unmaskReviewValue(entry) {
@@ -248,7 +470,7 @@
             const entry = state.byToken.get(part);
             if (entry) {
               const mark = document.createElement("mark");
-              mark.className = "token" + (entry.reviewed ? " review-token" : "");
+              mark.className = "token" + (entry.category === "manual" ? " manual-token" : entry.reviewed ? " review-token" : "");
               mark.textContent = part;
               fragment.appendChild(mark);
             } else {
@@ -269,6 +491,10 @@
     function setWorking(value) {
       working = value;
       document.querySelectorAll("button").forEach(button => { button.disabled = value; });
+      if (!value) {
+        if (customRules.length === 0) ui.clearCustomRulesBtn.disabled = true;
+        updateSearchMatches();
+      }
       ui.progress.classList.toggle("hidden", !value);
       if (!value) ui.progress.value = 0;
     }
@@ -320,9 +546,11 @@
         }
         let sanitizedText = result.join("");
         if (manualMasks.size) sanitizedText = SanitizerEngine.applyManualValues(sanitizedText, Array.from(manualMasks.values()), state);
-        const detectedSuggestions = SanitizerEngine.detectSuggestions(sanitizedText, config);
+        sanitizedText = applyReplacementRules(sanitizedText);
+        const detectedSuggestions = SanitizerEngine.detectSuggestions(sanitizedText, config).filter(item => !replacementRules.some(rule => rule.replacement.includes(item.value)));
         const rememberedMasks = detectedSuggestions.filter(item => reviewDecisions.get(item.key) === "mask");
         if (rememberedMasks.length) sanitizedText = SanitizerEngine.applySuggestions(sanitizedText, rememberedMasks, state);
+        sanitizedText = applyReplacementRules(sanitizedText);
         if (unmaskOverrides.size) sanitizedText = SanitizerEngine.unmaskValues(sanitizedText, state, unmaskOverrides.keys());
         currentSuggestions = detectedSuggestions.filter(item => !reviewDecisions.has(item.key));
         renderOutput(sanitizedText);
@@ -408,6 +636,7 @@
 
     function clearAll() {
       ui.input.value = "";
+      ui.searchText.value = "";
       state = SanitizerEngine.createState();
       currentSuggestions = [];
       reviewDecisions.clear();
@@ -416,14 +645,23 @@
       renderOutput("");
       renderSuggestions();
       updateInputSize();
+      updateSearchMatches();
       ui.testsResult.className = "tests hidden";
       ui.testsResult.textContent = "";
       setStatus("Cleared. Text, restore key and review choices were removed from memory.", "success");
     }
 
-    ui.input.addEventListener("input", updateInputSize);
+    ui.input.addEventListener("input", () => { updateInputSize(); updateSearchMatches(); });
+    ui.searchText.addEventListener("input", updateSearchMatches);
+    ui.searchText.addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); moveSearch(event.shiftKey ? -1 : 1); }
+    });
+    ui.searchPreviousBtn.addEventListener("click", () => moveSearch(-1));
+    ui.searchNextBtn.addEventListener("click", () => moveSearch(1));
     ui.sanitizeBtn.addEventListener("click", sanitize);
     ui.maskSelectionBtn.addEventListener("click", maskSelectedInputText);
+    ui.removeSelectionBtn.addEventListener("click", () => removeSelectedInputText(false));
+    ui.removeAllMatchesBtn.addEventListener("click", () => removeSelectedInputText(true));
     ui.restoreBtn.addEventListener("click", restoreInput);
     ui.copyBtn.addEventListener("click", copyOutput);
     ui.copyReviewBtn.addEventListener("click", copyAllReviewValues);
@@ -434,6 +672,15 @@
     ui.loadFileBtn.addEventListener("click", () => ui.fileInput.click());
     ui.loadMappingBtn.addEventListener("click", () => ui.mappingInput.click());
     ui.importConfigBtn.addEventListener("click", () => ui.configInput.click());
+    ui.addCustomRuleBtn.addEventListener("click", addCustomRule);
+    ui.customRuleType.addEventListener("change", () => {
+      ui.customRuleValue.placeholder = ui.customRuleType.value === "regex" ? "\\bCASE-[0-9]+\\b" : "CLIENT-CASE-123";
+    });
+    ui.clearCustomRulesBtn.addEventListener("click", () => {
+      customRules = [];
+      renderCustomRules();
+      setStatus("Custom rules cleared from this tab.", "success");
+    });
 
     ui.downloadBtn.addEventListener("click", () => {
       if (!outputText) { setStatus("There is no output to download.", "error"); return; }
@@ -458,6 +705,7 @@
       try {
         ui.input.value = await readLocalFile(event.target.files[0]);
         updateInputSize();
+        updateSearchMatches();
         setStatus("File loaded locally. It has not been uploaded.", "success");
       } catch (error) { setStatus(error.message, "error"); }
       event.target.value = "";
@@ -493,6 +741,8 @@
     });
 
     updateInputSize();
+    updateSearchMatches();
+    renderCustomRules();
     renderOutput("");
     renderSuggestions();
   })();

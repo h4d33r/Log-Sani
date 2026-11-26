@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Log-Sani — How to use</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img class="brand-mark" src="assets/log-sani-eye.webp" alt="" aria-hidden="true">
+      <div>
+        <div class="eyebrow">User guide</div>
+        <h1>How to use Log-Sani</h1>
+        <p>What each action changes and how to review the result</p>
+      </div>
+    </div>
+    <a class="page-link" href="index.html">Back to sanitizer</a>
+  </header>
+
+  <main class="help-page">
+    <section class="help-card">
+      <h2>Basic workflow</h2>
+      <ol>
+        <li>Paste the original log into the left panel.</li>
+        <li>Select <strong>Sanitize text</strong>.</li>
+        <li>Light-green tokens were masked automatically.</li>
+        <li>Review the amber suggestions and choose which ones to mask or ignore.</li>
+        <li>Read the final result, then copy or save it.</li>
+      </ol>
+    </section>
+
+    <section class="help-grid">
+      <article class="help-card">
+        <h2>Mask selected text</h2>
+        <p>Highlight any exact characters in the original text and select <strong>Mask selected text</strong>. The selection may be a complete word, part of a word, a symbol, or whitespace.</p>
+        <p>Every exact occurrence is replaced with the same purple <code>&lt;MASK_n&gt;</code> token.</p>
+      </article>
+      <article class="help-card">
+        <h2>Remove text or formatting</h2>
+        <p>Highlight text, spaces, line breaks, namespaces, or symbols such as <code></code>.</p>
+        <ul>
+          <li><strong>Remove selected</strong> deletes only the highlighted occurrence.</li>
+          <li><strong>Remove all matches</strong> deletes every exact occurrence.</li>
+        </ul>
+      </article>
+      <article class="help-card">
+        <h2>Search original text</h2>
+        <p>Enter any text or symbol in the search box. Use <strong>Previous</strong> and <strong>Next</strong>, or press Enter and Shift+Enter, to move through matches in the original text.</p>
+      </article>
+      <article class="help-card">
+        <h2>Automatic and review results</h2>
+        <p>Automatic categories turn green when one or more values are found. The review category turns brighter amber when a value needs your decision.</p>
+        <p>Public IPs, URLs, MAC addresses, cloud resource IDs, unknown domains, hostnames, and some identifiers are review items because they may be useful investigation evidence.</p>
+      </article>
+    </section>
+
+    <section class="help-card">
+      <h2>Custom masking rules</h2>
+      <p>Use an exact-text rule for a client name, case number, internal label, or other organization-specific value. Exact text can match inside a longer word. Use a regular expression only when you need a pattern.</p>
+      <p>Use <code>{n}</code> in the replacement, for example <code>&lt;CASE_{n}&gt;</code>, to create numbered reversible tokens.</p>
+    </section>
+
+    <section class="help-card">
+      <h2>Unmask and restore</h2>
+      <p>To substitute your own text, enter it in the <strong>Replacement</strong> column and select <strong>Apply</strong>. For example, replace <code>go.eu.com</code> with <code>yo.ma.net</code>. Use <strong>Use mask</strong> to return to a numbered mask.</p>
+      <p>Custom replacements are remembered in this tab and included in <strong>Save settings</strong>. Open that settings file later to apply them automatically. Settings include original values; keep them private. Choose unique replacements that do not already appear in the original text.</p>
+      <p><strong>Unmask</strong> restores one listed value everywhere while keeping the other masks. A restore key can restore all tokenized values later; protect it because it contains the originals.</p>
+    </section>
+
+    <section class="help-card">
+      <h2>Local processing</h2>
+      <p>Log-Sani has no network or browser storage. Text and decisions exist only in the open tab unless you explicitly save an output, settings, or restore-key file.</p>
+    </section>
+  </main>
+</body>
+</html>

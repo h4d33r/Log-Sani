@@ -17,7 +17,10 @@
         <p>Hide sensitive data before sharing logs</p>
       </div>
     </div>
-    <div class="privacy">Local only · no network or storage</div>
+    <div class="header-actions">
+      <a class="page-link" href="help.html">How to use</a>
+      <div class="privacy">Local only · no network or storage</div>
+    </div>
   </header>
 
   <main>
@@ -25,8 +28,8 @@
       <div class="category auto"><span class="category-text"><strong>Internal IPs</strong><small>Private, loopback and link-local</small></span><span class="category-mode">Automatic</span><span id="countInternal" class="count">0</span></div>
       <div class="category auto"><span class="category-text"><strong>Identities</strong><small>Accounts, emails, phones, addresses and SIDs</small></span><span class="category-mode">Automatic</span><span id="countIdentity" class="count">0</span></div>
       <div class="category auto"><span class="category-text"><strong>Client domains</strong><small>Configured domains and account prefixes</small></span><span class="category-mode">Automatic</span><span id="countDomain" class="count">0</span></div>
-      <div class="category auto"><span class="category-text"><strong>Secrets</strong><small>Passwords, API keys and access tokens</small></span><span class="category-mode">Automatic</span><span id="countSecret" class="count">0</span></div>
-      <div class="category review-first"><span class="category-text"><strong>Possible IOCs</strong><small>Public IPs, unknown domains and hostnames</small></span><span class="category-mode">Review</span><span id="countPublic" class="count">0</span></div>
+      <div class="category auto"><span class="category-text"><strong>Secrets</strong><small>Credentials, cookies and connection data</small></span><span class="category-mode">Automatic</span><span id="countSecret" class="count">0</span></div>
+      <div class="category review-first"><span class="category-text"><strong>Needs review</strong><small>Public IPs and other possible evidence</small></span><span class="category-mode">Review</span><span id="countPublic" class="count">0</span></div>
     </section>
 
     <section class="panes">
@@ -40,9 +43,19 @@
       </div>
     </section>
 
+    <section class="text-tools" aria-label="Search original text">
+      <label for="searchText">Search original text</label>
+      <input id="searchText" type="search" autocomplete="off" placeholder="Find text, spaces or symbols">
+      <button type="button" id="searchPreviousBtn">Previous</button>
+      <button type="button" id="searchNextBtn">Next</button>
+      <span id="searchSummary" aria-live="polite">0 matches</span>
+    </section>
+
     <section class="toolbar" aria-label="Main actions">
       <button type="button" id="sanitizeBtn" class="primary">Sanitize text</button>
-      <button type="button" id="maskSelectionBtn" title="Highlight text in the left panel, then select this button">Mask selected text</button>
+      <button type="button" id="maskSelectionBtn" class="manual-action" title="Masks the exact highlighted characters, including part of a word">Mask selected text</button>
+      <button type="button" id="removeSelectionBtn" class="remove-action" title="Removes only the highlighted occurrence from the original text">Remove selected</button>
+      <button type="button" id="removeAllMatchesBtn" class="remove-action" title="Removes every exact occurrence of the highlighted characters">Remove all matches</button>
       <button type="button" id="copyBtn">Copy sanitized text</button>
       <button type="button" id="clearBtn" class="danger">Clear everything</button>
     </section>
@@ -67,7 +80,7 @@
 
     <section id="reviewPanel" class="review hidden" aria-labelledby="reviewTitle">
       <div class="review-head">
-        <h2 id="reviewTitle">Masked values</h2>
+        <h2 id="reviewTitle">Masked values — edit Replacement to use your own text</h2>
         <div class="review-actions"><span id="reviewSummary"></span><button type="button" id="copyReviewBtn">Copy all values</button></div>
       </div>
       <div class="review-scroll">
@@ -78,74 +91,73 @@
       </div>
     </section>
 
+    <section class="custom-rules-panel" aria-labelledby="customRulesTitle">
+      <div class="section-head">
+        <div><h2 id="customRulesTitle">Custom masking rules</h2><p>Always mask organization-specific text or patterns.</p></div>
+        <button type="button" id="clearCustomRulesBtn">Clear custom rules</button>
+      </div>
+      <div class="rules">
+        <p class="notice">Custom replacements set in the Masked values table are remembered in this tab. Save settings to reuse them later. The settings file contains the original values.</p>
+        <div id="replacementRulesList" class="replacement-rules-list"></div>
+        <div class="custom-rule-form">
+          <div class="field">
+            <label class="title" for="customRuleName">Rule name</label>
+            <input id="customRuleName" type="text" maxlength="80" placeholder="Case number">
+          </div>
+          <div class="field">
+            <label class="title" for="customRuleType">Match type</label>
+            <select id="customRuleType">
+              <option value="exact">Exact text</option>
+              <option value="regex">Regular expression</option>
+            </select>
+          </div>
+          <div class="field custom-rule-value">
+            <label class="title" for="customRuleValue">Text or pattern</label>
+            <input id="customRuleValue" type="text" maxlength="1000" placeholder="CLIENT-CASE-123">
+          </div>
+          <div class="field">
+            <label class="title" for="customRuleReplacement">Replacement</label>
+            <input id="customRuleReplacement" type="text" maxlength="200" value="&lt;CUSTOM_{n}&gt;">
+          </div>
+          <label class="custom-rule-check"><input id="customRuleIgnoreCase" type="checkbox" checked> Ignore letter case</label>
+          <button type="button" id="addCustomRuleBtn" class="primary">Add rule</button>
+        </div>
+        <span class="hint">Exact text can match part of a word. Use <code>{n}</code> in the replacement for a unique number.</span>
+        <div id="customRulesEmpty" class="custom-rules-empty">No custom rules added.</div>
+        <div id="customRulesTable" class="custom-rules-table hidden">
+          <table>
+            <thead><tr><th>Name</th><th>Match</th><th>Replacement</th><th>Action</th></tr></thead>
+            <tbody id="customRulesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <details>
-      <summary>Advanced: open/save files and restore original text</summary>
+      <summary>Optional tools and settings</summary>
       <div class="rules">
         <div class="advanced-grid">
-          <div class="advanced-item"><button type="button" id="loadFileBtn">Open a local log file</button><p>Reads a TXT, LOG, JSON, CSV or Markdown file from your computer. It is not uploaded.</p></div>
-          <div class="advanced-item"><button type="button" id="downloadBtn">Save sanitized text</button><p>Downloads the current safe output as a text file.</p></div>
-          <div class="advanced-item"><button type="button" id="restoreBtn">Restore original text</button><p>Paste tokenized text on the left, load its restore key if needed, then select this.</p></div>
-          <div class="advanced-item"><button type="button" id="downloadMappingBtn">Save restore key</button><p>Saves the private token-to-original lookup. Protect this file because it contains the real values.</p></div>
-          <div class="advanced-item"><button type="button" id="loadMappingBtn">Open restore key</button><p>Loads a previously saved restore key into this tab so tokenized text can be restored.</p></div>
+          <div class="advanced-item"><button type="button" id="loadFileBtn">Open a local log file</button><p>Reads a TXT, LOG, JSON, CSV or Markdown file from your computer.</p></div>
+          <div class="advanced-item"><button type="button" id="downloadBtn">Save sanitized text</button><p>Downloads the current sanitized result as a text file.</p></div>
+          <div class="advanced-item"><button type="button" id="restoreBtn">Restore original text</button><p>Restores tokenized text using the restore key held in this tab.</p></div>
+          <div class="advanced-item"><button type="button" id="downloadMappingBtn">Save restore key</button><p>Saves the token-to-original lookup. Protect this file.</p></div>
+          <div class="advanced-item"><button type="button" id="loadMappingBtn">Open restore key</button><p>Loads a previously saved restore key.</p></div>
         </div>
         <input id="fileInput" class="hidden" type="file" accept=".txt,.log,.json,.csv,.md,text/plain,application/json">
         <input id="mappingInput" class="hidden" type="file" accept=".json,application/json">
-      </div>
-    </details>
-
-    <details>
-      <summary>Optional: edit detection rules</summary>
-      <div class="rules">
-        <p class="notice">Normal sanitization works without editing this section. Add client domains only when you want those domain names hidden too.</p>
+        <p class="notice">Detection lists</p>
         <div class="rules-grid">
-          <div class="field">
-            <label class="title" for="clientDomains">Client domain list</label>
-            <textarea id="clientDomains" class="rule-input" spellcheck="false" placeholder="client.example&#10;corp.client.example"></textarea>
-            <span class="hint">One DNS domain per line. Subdomains are included.</span>
-          </div>
-          <div class="field">
-            <label class="title" for="netbiosDomains">Client NetBIOS domain list</label>
-            <textarea id="netbiosDomains" class="rule-input" spellcheck="false" placeholder="EUR&#10;CLIENT"></textarea>
-            <span class="hint">Used in DOMAIN\username identities. Matching is case-insensitive.</span>
-          </div>
-          <div class="field">
-            <label class="title" for="iocAllowlist">IOC allowlist</label>
-            <textarea id="iocAllowlist" class="rule-input" spellcheck="false" placeholder="203.0.113.50&#10;198.51.100.0/24&#10;evil.example"></textarea>
-            <span class="hint">Exact IP/domain, wildcard domain, or IP CIDR. Allowed IOCs remain visible.</span>
-          </div>
+          <div class="field"><label class="title" for="clientDomains">Client domain list</label><textarea id="clientDomains" class="rule-input" spellcheck="false" placeholder="client.example&#10;corp.client.example"></textarea><span class="hint">One DNS domain per line. Subdomains are included.</span></div>
+          <div class="field"><label class="title" for="netbiosDomains">Client NetBIOS domain list</label><textarea id="netbiosDomains" class="rule-input" spellcheck="false" placeholder="EUR&#10;CLIENT"></textarea><span class="hint">Used in DOMAIN\username identities.</span></div>
+          <div class="field"><label class="title" for="iocAllowlist">IOC allowlist</label><textarea id="iocAllowlist" class="rule-input" spellcheck="false" placeholder="203.0.113.50&#10;198.51.100.0/24&#10;evil.example"></textarea><span class="hint">Allowed IPs and domains remain visible.</span></div>
         </div>
-        <details class="developer">
-          <summary>Developer options: custom regex, settings files and safety tests</summary>
-          <div class="rules">
-            <p class="notice">Ignore this section unless you specifically need your own regex. No custom rule is enabled by default.</p>
-            <div class="field custom">
-              <label class="title" for="customRules">Custom rules (JSON)</label>
-              <textarea id="customRules" class="rule-input" spellcheck="false">[]</textarea>
-              <span class="hint">Advanced feature for adding your own match pattern and replacement token.</span>
-            </div>
-            <div class="rules-actions">
-              <button type="button" id="exportConfigBtn">Save these settings</button>
-              <button type="button" id="importConfigBtn">Open saved settings</button>
-              <button type="button" id="testsBtn">Run safety tests</button>
-              <input id="configInput" class="hidden" type="file" accept=".json,application/json">
-            </div>
-            <div id="testsResult" class="tests hidden" role="status" aria-live="polite"></div>
-          </div>
-        </details>
-      </div>
-    </details>
-
-    <details>
-      <summary>How to use</summary>
-      <div class="rules">
-        <ol class="howto-list">
-          <li>Paste the original log into the left panel.</li>
-          <li>Select <strong>Sanitize text</strong>. Clearly sensitive values are hidden automatically.</li>
-          <li>To hide any additional word or phrase, highlight it in the left panel and select <strong>Mask selected text</strong>.</li>
-          <li>Review any uncertain public IPs, domains, hostnames or usernames and mask only the ones you choose. Your choices are remembered in this tab until you clear everything or close it.</li>
-          <li>Review the masked values. Select <strong>Unmask</strong> beside any one value you want restored everywhere without changing the other masks.</li>
-          <li>Copy the sanitized result when it is ready.</li>
-        </ol>
+        <div class="rules-actions">
+          <button type="button" id="exportConfigBtn">Save settings</button>
+          <button type="button" id="importConfigBtn">Open settings</button>
+          <button type="button" id="testsBtn">Run safety tests</button>
+          <input id="configInput" class="hidden" type="file" accept=".json,application/json">
+        </div>
+        <div id="testsResult" class="tests hidden" role="status" aria-live="polite"></div>
       </div>
     </details>
   </main>
