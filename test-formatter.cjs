@@ -89,3 +89,20 @@ assert.ok(format(tableData).text.includes("UserPrincipalName: \nResultType: 0"))
 assert.equal(format(tableData+"\npartial").text,tableData+"\npartial");
 assert.equal(format("metadata.event_type\nUSER_LOGIN\nprincipal.hostname\nhost01").text,"metadata.event_type: USER_LOGIN\nprincipal.hostname: host01");
 console.log("Device, clipboard artifact, table and Chronicle checks passed");
+
+const ips = Array.from({length:101},(_,i)=>"192.0.2."+(i+1));
+assert.equal(format(ips.join(",")).text,ips.join("\n"));
+assert.equal(format("10.0.0.1, 10.0.0.1;10.0.0.2").text,"10.0.0.1\n10.0.0.1\n10.0.0.2");
+assert.equal(format("192.0.2.1,999.0.0.1").mode,"fields");
+assert.equal(format("a :: b :: a",{mode:"list",separator:" :: "}).text,"a\nb\na");
+assert.equal(format("a|b||c",{mode:"list",separator:"|"}).text,"a\nb\n\nc");
+const firewall = {TimeGenerated:"Feb 10, 2025 1:15:00 PM",Action:"alert",Classification:"Potential traffic",IDS_Sev:"2",msg_original:"TCP request. Action: alert. Signature: 123.",Protocol:"TCP",Resource:"lab-fw",SigName:"Request",Signature:"123",SourceIP:"192.0.2.4",SourcePort:"50000",Target:"192.0.2.5"};
+const preview = Object.values(firewall).join("\n")+"\n445\n";
+const expandedText = Object.entries(firewall).flat().join("\n");
+const report = format(preview+expandedText);
+assert.equal(report.mode,"fields");
+assert.equal(report.text,"Unlabelled summary:\n  445\n\n"+Object.entries(firewall).map(([k,v])=>k+": "+v).join("\n"));
+assert.ok(format(preview+expandedText,{collapse:false}).text.includes("  50000\n"));
+assert.ok(format(preview.replace("50000","51234")+expandedText).text.includes("  51234\n"));
+assert.equal(format("Custom field\nA\nSite zone\nB",{headings:"Custom field\nSite zone"}).text,"Custom field: A\nSite zone: B");
+console.log("List, repeated summary, firewall and custom heading tests passed");

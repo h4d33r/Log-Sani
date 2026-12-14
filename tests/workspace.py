@@ -154,7 +154,46 @@ with sync_playwright() as pw:
     p.fill("#formatterInput","TimeGenerated\tIPAddress\n2025-01-02\t192.0.2.1")
     p.click("#formatBtn")
     assert "Table with headings" in p.inner_text("#formatReport")
+    p.fill("#formatterInput","192.0.2.1,192.0.2.2,192.0.2.1")
+    p.click("#formatBtn")
+    assert p.text_content("#formatterOutput") == "192.0.2.1\n192.0.2.2\n192.0.2.1"
+    p.fill("#formatterInput","2001:db8::1,2001:db8::2")
+    p.click("#formatBtn")
+    assert p.text_content("#formatterOutput") == "2001:db8::1\n2001:db8::2"
+    p.select_option("#formatterMode",label="One per line")
+    p.select_option("#delimiter",value="custom")
+    p.fill("#literalDelimiter","--")
+    p.fill("#formatterInput","abc--def--ghi")
+    p.click("#formatBtn")
+    assert p.text_content("#formatterOutput") == "abc\ndef\nghi"
+    p.select_option("#formatterMode",value="auto")
+    p.fill("#formatterInput","Sensor zone\nWest\nSourcePort\n50000")
+    p.eval_on_selector("#formatterInput","el=>el.setSelectionRange(0,11)")
+    p.click("#addHeading")
+    assert p.text_content("#formatterOutput") == "Sensor zone: West\nSourcePort: 50000"
+    p.select_option("#formatterMode",value="auto")
+    p.fill("#formatterInput","Sensor zone\nEast")
+    p.click("#formatBtn")
+    assert p.text_content("#formatterOutput") == "Sensor zone: East"
     p.click("#sanitizerTab")
+    import json
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as folder:
+        p.click("#settings")
+        with p.expect_download() as save:
+            p.click("#exportConfigBtn")
+        path = Path(folder)/"config.json"
+        save.value.save_as(path)
+        assert json.loads(path.read_text())["formatterHeadings"] == "Sensor zone"
+        p.click("#close")
+        p.click("#formatterTab")
+        p.fill("#extraHeadings","")
+        p.click("#sanitizerTab")
+        p.click("#settings")
+        p.set_input_files("#configInput",path)
+        p.wait_for_selector("#feedback:text('Configuration imported')")
+        assert p.input_value("#extraHeadings") == "Sensor zone"
+        p.click("#close")
     for width in [1366,1024,768,390]:
         p.set_viewport_size({"width":width,"height":768})
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), width

@@ -148,3 +148,11 @@ Open **Tools & settings** and select **Run safety tests**. A release should show
 - Format JSON keeps number literals and duplicate keys. Format KQL only splits simple pipelines. Check the result before using it. Formatting changes input and requires another sanitization.
 - Changing input or detection settings clears stale output. Restored output cannot be exported with the sanitized buttons. Unresolved suggestions or active unmask overrides prompt before copying or saving. Manual selections and browser clipboard actions remain under your control.
 - Hide originals hides the input and review tables. It does not redact the visible result. Resolve suggestions and unmask overrides first. Never assume every sensitive value was detected.
+
+## Reusing formats
+
+- Automatic splits comma- or semicolon-separated IP lists into individual lines, preserving order and duplicates. Paste the list by itself.
+- For other plain lists, choose **One per line** and a separator. **Custom** accepts a literal string. Quoting does not protect delimiters in this layout.
+- For expanded firewall results beginning with a copied summary and a matching TimeGenerated field, Automatic groups the labelled details and hides verified repeated summary values. Unpaired summary values stay visible. Disable this under **Custom headings & repeated summaries** to inspect both copies.
+- Highlight a field name on its own line and choose **Add heading**. The result refreshes using Field / value details. Edit or remove names under **Custom headings & repeated summaries**. Automatic also uses these names on subsequent logs.
+- Headings remain in memory across investigations in this tab. To reuse them after closing the tab, switch to Sanitizer, open Tools & settings and select Save settings. Use Open settings to reload them. This file may include sensitive original values from replacement rules. Keep it private.

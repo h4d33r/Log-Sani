@@ -33,9 +33,19 @@
     <section id="formatterView" class="hidden" aria-labelledby="formatterTitle">
       <div class="section-head"><div><h2 id="formatterTitle">Format logs</h2><p>Rearranges text only. Values are not masked, shortened, decoded, or executed.</p></div></div>
       <div class="formatter-options">
-        <label>Layout <select id="formatterMode"><option value="auto">Automatic</option><option value="device">Device details</option><option value="table">Table with headings</option><option value="fields">Field / value details</option><option value="rows">Table rows (headings missing)</option><option value="timeline">Timeline</option><option value="alternating">Alternating field / value lines</option></select></label>
+        <label>Layout <select id="formatterMode"><option value="auto">Automatic</option><option value="list">One per line</option><option value="device">Device details</option><option value="table">Table with headings</option><option value="fields">Field / value details</option><option value="rows">Table rows (headings missing)</option><option value="timeline">Timeline</option><option value="alternating">Alternating field / value lines</option></select></label>
         <label><input type="checkbox" id="formatterIcons" checked> Remove interface icons (including inline timeline markers)</label>
       </div>
+      <div id="listOptions" class="hidden">
+        <label>Split on <select id="delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="|">Pipe</option><option value="tab">Tab</option><option value=" ">Space</option><option value="custom">Custom</option></select></label>
+        <input id="literalDelimiter" class="hidden" aria-label="Custom separator" placeholder="Exact separator" maxlength="64" autocomplete="off">
+      </div>
+      <details id="fieldOptions">
+        <summary>Custom headings &amp; repeated summaries</summary>
+        <p>Enter one field name per line or highlight one in the original log and click Add heading. Use Automatic or Field / value details. Save settings to reuse headings later.</p>
+        <textarea id="extraHeadings" class="rule-input" aria-label="Additional field names" placeholder="Example field name" maxlength="16000" spellcheck="false"></textarea>
+        <label><input id="collapseSummary" type="checkbox" checked> Hide verified duplicate summary values</label>
+      </details>
       <p id="formatterModeHelp" class="formatter-mode-help"></p>
       <div id="formatterColumnsPanel" class="hidden">
         <label for="formatterColumns">Column headings, in the same order as copied (one per line)</label>
@@ -44,7 +54,7 @@
         <p class="hint">This example uses 11 Entra columns. Check the names and order for your current view. An empty heading list never guesses column names.</p>
       </div>
       <div class="panes">
-        <div class="pane"><div class="pane-head"><h2>Original log</h2></div><textarea id="formatterInput" class="editor" spellcheck="false" autocomplete="off" aria-label="Original formatter text"></textarea></div>
+        <div class="pane"><div class="pane-head"><h2>Original log</h2><button id="addHeading" title="Highlight a field name in this pane first">Add heading</button></div><textarea id="formatterInput" class="editor" spellcheck="false" autocomplete="off" aria-label="Original formatter text"></textarea></div>
         <div class="pane"><div class="pane-head"><h2>Formatted result · unmasked</h2></div><pre id="formatterOutput" class="output" tabindex="0" aria-label="Formatted output"></pre></div>
       </div>
       <p id="formatReport" aria-live="polite"></p>

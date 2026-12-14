@@ -523,3 +523,8 @@ body:has(#formatterView:not(.hidden)) :is(#private,#settings), .private .tool-ta
 #formatReport:empty { display:none; }
 #formatterView .formatter-options { padding:8px 0; }
 #formatterView .formatter-mode-help { background:transparent; padding:0; border:0; color:var(--muted); }
+#fieldOptions { margin:0 0 8px; padding:6px 12px; font-size:13px; }
+#fieldOptions summary { padding:3px; color:var(--muted); }
+#extraHeadings { min-height:68px; height:78px; margin-bottom:8px; }
+#addHeading { min-height:26px; padding:2px 8px; color:var(--accent); }
+#listOptions { margin-bottom:10px; }

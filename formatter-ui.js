@@ -82,7 +82,8 @@
   tabs[1].addEventListener("click", () => show(true));
   const status = text => { get("formatterStatus").textContent = text; };
   const explanations = {
-    auto: "Paste a timeline, device report, field list or tab-separated table. Automatic chooses the layout.",
+    list: "Split a plain list literally. Each item gets its own line. Quoted separators also split.",
+    auto: "Paste an IP list, a timeline, device report, field list or tab-separated table. Automatic chooses the layout.",
     device: "Device details keeps empty fields, multiline values and timestamps together. Check unassigned lines before sharing.",
     table: "Paste a tab-separated table with the column names on the first line.",
     fields: "Field / value details — joins headings to their values, keeping multiline descriptions, commands and JSON together. Use for expanded alert/event details. Known headings and likely CamelCase/snake_case headings are recognized; uncertain text is kept.",
@@ -102,8 +103,34 @@
   get("formatterInput").addEventListener("input", invalidate);
   get("formatterColumns").addEventListener("input", invalidate);
   get("formatterIcons").addEventListener("change", invalidate);
+  for (const id of ["extraHeadings","literalDelimiter","collapseSummary"]) get(id).addEventListener("input", invalidate);
+  get("delimiter").addEventListener("change", () => {
+    get("literalDelimiter").classList.toggle("hidden",get("delimiter").value !== "custom");
+    invalidate();
+  });
+  get("addHeading").addEventListener("click", () => {
+    const input = get("formatterInput");
+    const label = input.value.slice(input.selectionStart,input.selectionEnd).trim();
+    if (!label || label.length > 150 || label.includes("\n")) {
+      status("Highlight a single field name in Original log first.");
+      return;
+    }
+    const box = get("extraHeadings");
+    const names = box.value.split("\n").map(v=>v.trim()).filter(Boolean);
+    if (!names.some(v=>v.toLowerCase()===label.toLowerCase())) names.push(label);
+    if (names.join("\n").length > 16000) return status("Heading list is full.");
+    box.value = names.join("\n");
+    get("fieldOptions").open = true;
+    get("formatterMode").value = "fields";
+    get("formatterMode").dispatchEvent(new Event("change"));
+    get("formatBtn").click();
+  });
   get("formatterMode").addEventListener("change", () => {
     explainMode();
+    const mode = get("formatterMode").value;
+    get("listOptions").classList.toggle("hidden",mode !== "list");
+    get("fieldOptions").classList.toggle("hidden",!["auto","fields"].includes(mode));
+    get("addHeading").classList.toggle("hidden",!["auto","fields"].includes(mode));
     get("formatterColumnsPanel").classList.toggle("hidden", get("formatterMode").value !== "rows");
     invalidate();
   });
@@ -116,13 +143,17 @@
     const result = LogFormatter.format(get("formatterInput").value, {
       mode: get("formatterMode").value,
       columns: get("formatterColumns").value,
+      headings: get("extraHeadings").value,
+      collapse: get("collapseSummary").checked,
+      separator: get("delimiter").value === "custom" ? get("literalDelimiter").value :
+        get("delimiter").value === "tab" ? "\t" : get("delimiter").value,
       removeIcons: get("formatterIcons").checked
     });
     formatted = result.text;
     headingRanges = result.headingRanges || [];
     styles = []; selectedRange = null;
     render();
-    const layout = {device:"Device details",table:"Table with headings",timeline:"Timeline",fields:"Field / value",rows:"Table rows",alternating:"Alternating lines"};
+    const layout = {list:"One per line",device:"Device details",table:"Table with headings",timeline:"Timeline",fields:"Field / value",rows:"Table rows",alternating:"Alternating lines"};
     get("formatReport").textContent = [layout[result.mode], ...result.warnings].join(" · ");
     status("Formatted locally. Check the result before copying or sending to the sanitizer.");
   });

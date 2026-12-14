@@ -474,6 +474,7 @@
         version: 1,
         exportedAt: new Date().toISOString(),
         replacementRules,
+        formatterHeadings: $("extraHeadings").value,
         ...config
       };
     }
@@ -481,6 +482,10 @@
     function applyConfig(config) {
       const clean = SanitizerEngine.validateConfig(config);
       const replacements = validateReplacementRules(config.replacementRules || []);
+      const headings = config.formatterHeadings ?? "";
+      if (typeof headings !== "string" || headings.length > 16000) throw Error("Invalid formatter headings.");
+      $("extraHeadings").value = headings;
+      $("extraHeadings").dispatchEvent(new Event("input"));
       ui.clientDomains.value = clean.clientDomains.join("\n");
       ui.netbiosDomains.value = clean.netbiosDomains.join("\n");
       ui.iocAllowlist.value = clean.iocAllowlist.join("\n");

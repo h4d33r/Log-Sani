@@ -2,7 +2,7 @@
 
 Log-Sani is a local-only browser tool for sanitizing SOC timelines, logs, ticket notes, and other text before sharing it.
 
-**Current version: v1.2.0-dev.2**
+**Current version: v1.2.0-dev.3**
 
 Custom replacements: edit the Replacement column beside a masked value, then Apply. Save settings exports reusable original-to-replacement rules; keep this file private because it contains original values.
 

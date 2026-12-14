@@ -7,12 +7,13 @@ const LogFormatter = (() => {
   ).split("|").map(value => value.toLowerCase()));
   for (const name of ["DetectionTime", "AppId", "AppName", "ThreatScore", "AlertTitle", "AlertDescription", "AlertDetails", "IsPoisonedBaseline", "BaselineDrift", "IsCumulativeExtraction", "IsPersistentRecon", "CumulativeHighRiskRequests", "HighRiskDays", "TotalRequests", "ReconCategories", "HighRiskRequests", "LongTermAnomalyRatio", "IsNewIdentity", "CategoriesAccessed", "graphApiEndpoints", "IPs", "UserAgents"]) labels.add(name.toLowerCase());
   for (const name of ["TimeGenerated [UTC]","metadata.event_timestamp","metadata.event_type","metadata.product_name","principal.hostname","target.hostname","principal.ip","target.ip","target.port","UserPrincipalName","ResultType","ResultDescription","AppDisplayName","ClientAppUsed","ResourceDisplayName","LocationDetails","AuthenticationDetails","ConditionalAccessStatus"]) labels.add(name.toLowerCase());
+  for (const name of ["Action","Classification","IDS_Sev","msg_original","Protocol","Resource","SigName","Signature","SourceIP","SourcePort","Target","TargetPort","DestinationIP","DestinationPort","SourceAddress","DestinationAddress","Source","SeverityLevel","RuleName","DeviceAction","Message","EventID","Computer","Account","User","Port","TimeGenerated [UTC]"]) labels.add(name.toLowerCase());
   const fullTime = /^(?:[A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\s*(?:AM|PM)?|\d{1,2}\.\s*\d{1,2}\.\s*\d{4}\s+\d{1,2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)$/i;
   const dateOnly = /^\d{1,2}\/\d{1,2}\/\d{4}$/;
   const timeOnly = /^\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\s*(?:AM|PM)?$/i;
   const isKey = line => labels.has(line.trim().toLowerCase());
 
-  function headingIndexes(lines) {
+  function headingIndexes(lines, custom = new Set()) {
     const keys = new Set(), inferred = new Set();
     let depth = 0, quoted = false, escaped = false, valueDue = false;
     const identifier = line => line === line.trim() && line.length <= 100 && (
@@ -21,7 +22,7 @@ const LogFormatter = (() => {
     );
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      const known = isKey(line);
+      const known = isKey(line) || custom.has(line.trim().toLowerCase());
       // A standalone heading followed by a scalar/container can recover after
       // truncated JSON. Indented and quoted JSON content is never a heading.
       if ((depth || quoted) && known && line === line.trim() && i + 1 < lines.length && /^(?:true|false|null|-?\d+(?:\.\d+)?|[\[{].*)$/.test(lines[i + 1].trim())) {
@@ -60,14 +61,14 @@ const LogFormatter = (() => {
     return { keys, inferred };
   }
 
-  function fields(lines, alternating = false) {
+  function fields(lines, alternating = false, custom = new Set()) {
     if (alternating) {
       const output = [];
       for (let i = 0; i < lines.length; i += 2) output.push(lines[i] + ":" + (i + 1 < lines.length ? " " + lines[i + 1] : ""));
       return { text: output.join("\n"), warnings: lines.length % 2 ? ["The last field has no value. It was kept empty."] : [] };
     }
     const output = [];
-    const { keys, inferred } = headingIndexes(lines);
+    const { keys, inferred } = headingIndexes(lines,custom);
     let count = 0;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -242,8 +243,59 @@ const LogFormatter = (() => {
     return {text,headings:new Set(columns),warnings:[records.length+" records · "+columns.length+" columns."]};
   }
 
+  function splitList(source, separator) {
+    const text = String(source).trim();
+    if (!separator) return {text, warnings:["Enter a separator to split the list."]};
+    // Literal split only. Never sort or deduplicate evidence.
+    const items = text.split("\n").flatMap(line => line.split(separator)).map(v=>v.trim());
+    const empty = items.filter(v=>!v).length;
+    const warnings = [items.length + " items in original order. Duplicates retained."];
+    if (empty) warnings.push(empty+" empty positions kept as blank lines.");
+    return {text:items.join("\n"),warnings};
+  }
+
+  function ipList(source) {
+    if (!/[,;]/.test(source)) return null;
+    const items = source.trim().split(/[,;\s]+/).filter(Boolean);
+    const valid = value => {
+      if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) return value.split(".").every(n=>Number(n)<=255);
+      if (!/^[\da-f:.]+$/i.test(value) || !value.includes(":")) return false;
+      try { return !!new URL("http://["+value+"]/").hostname; } catch { return false; }
+    };
+    if (items.length < 2 || !items.every(valid) || /[,;]\s*[,;]/.test(source)) return null;
+    return {text:items.join("\n"), warnings:[items.length+" IPs · original order and duplicates retained."]};
+  }
+
+  // An expanded results row can follow the same values copied without headings.
+  // Suppress a preview only after matching every labelled value in sequence.
+  function expandedRow(lines, custom, collapse) {
+    const start = lines.findIndex(line=>/^TimeGenerated(?: \[UTC\])?$/i.test(line.trim()));
+    if (start < 1 || lines[start+1]?.trim() !== lines[0].trim()) return null;
+    const detail = lines.slice(start);
+    const values = [];
+    for (let i=0; i+1<detail.length; i+=2) {
+      if (!isKey(detail[i]) && !custom.has(detail[i].trim().toLowerCase())) break;
+      values.push(detail[i+1].trim());
+    }
+    const match = values.length >= 3 && values.length <= start &&
+      values.every((v,i)=>v === lines[i].trim());
+    const result = fields(detail,false,custom);
+    const prefix = lines.slice(match && collapse ? values.length : 0,start);
+    if (match && collapse) result.warnings.push(values.length+" repeated summary values hidden. Original input unchanged.");
+    if (prefix.length) {
+      result.text = "Unlabelled summary:\n  "+prefix.join("\n  ")+"\n\n"+result.text;
+      result.warnings.push("Unpaired summary values retained without guessing field names.");
+    }
+    return result;
+  }
+
   function format(source, options = {}) {
     let lines = String(source).replace(/\r\n?/g, "\n").split("\n");
+    let mode = options.mode || "auto";
+    const list = mode === "list" ? splitList(lines.join("\n"),options.separator ?? ",") :
+      mode === "auto" ? ipList(lines.join("\n")) : null;
+    if (list) return {...list, mode:"list", headingRanges:[]};
+    const custom = new Set(String(options.headings || "").split("\n").map(v=>v.trim().toLowerCase()).filter(Boolean));
     let removed = 0;
     if (options.removeIcons !== false) lines = lines.filter(line => {
       if (/^[\s\uE000-\uF8FF]+$/.test(line) && /[\uE000-\uF8FF]/.test(line)) { removed++; return false; }
@@ -253,7 +305,8 @@ const LogFormatter = (() => {
     lines = first < 0 ? [] : lines.slice(first);
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
     const columns = String(options.columns || "").split("\n").map(item => item.trim()).filter(Boolean);
-    let mode = options.mode || "auto";
+    const expanded = (mode === "auto" || mode === "fields") && expandedRow(lines,custom,options.collapse !== false);
+    if (expanded || (mode === "auto" && lines.some(line=>custom.has(line.trim().toLowerCase())))) mode = "fields";
     const table = (mode === "auto" || mode === "table") && tableReport(lines,mode === "table");
     const device = !table && (mode === "auto" || mode === "device") && deviceReport(lines,mode === "device");
     if (table) mode = "table";
@@ -267,11 +320,12 @@ const LogFormatter = (() => {
       else mode = "fields";
     }
     let result;
-    if (mode === "table") result = table || {text:lines.join("\n"),warnings:["Expected a tab-separated header and rows. Original text retained."]};
+    if (expanded) result = expanded;
+    else if (mode === "table") result = table || {text:lines.join("\n"),warnings:["Expected a tab-separated header and rows. Original text retained."]};
     else if (device) result = device;
     else if (mode === "rows") result = rows(lines, columns);
     else if (mode === "timeline") result = flat || timeline(lines);
-    else result = fields(lines, mode === "alternating");
+    else result = fields(lines, mode === "alternating",custom);
     if (removed) result.warnings.unshift(removed + " icon-only line(s) removed. Inline symbols and all values were preserved.");
     if (lines.some(line => /^(?:\s*[\[{])/.test(line) && !/[\]}]\s*$/.test(line))) result.warnings.push("Some JSON-like text may be multiline or incomplete. It was kept as pasted; missing content cannot be recovered.");
     const malformed = lines.some(line => {
@@ -280,7 +334,7 @@ const LogFormatter = (() => {
       try { JSON.parse(value); return false; } catch (_) { return true; }
     });
     if (malformed) result.warnings.push("Malformed JSON-like text was preserved, not repaired. Field detection continues after it.");
-    const names = result.headings || new Set([...headingIndexes(lines).keys].map(i => lines[i].trim()));
+    const names = result.headings || new Set([...headingIndexes(lines,custom).keys].map(i => lines[i].trim()));
     for (const name of columns) names.add(name);
     for (const name of ["Time", "Date", "Process", "Event", "Account", "Chain", "Details"]) names.add(name);
     const headingRanges = [];
