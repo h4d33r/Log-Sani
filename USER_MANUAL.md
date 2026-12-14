@@ -1,5 +1,17 @@
 # Log-Sani User Manual
 
+## Formatter tab
+
+Result appearance: select text in the result, then choose Bold or Highlight. Clear selected styling removes manual styles from that selection. Use Headings to choose blue, green, amber or plain field titles. Reset appearance removes manual styles and restores blue titles. Copy with styling supplies rich text plus plain text; Copy plain text and Send to sanitizer transfer only text. Rich copy requires clipboard support and permission in your browser. Appearance is held in memory only, is cleared on reformatting, and is not saved with sanitizer settings.
+
+Paste copied Defender or Sentinel text in Formatter and select Format text. Automatic recognizes common detail headings and timestamps. Field / value preserves multiline values below their heading. Timeline groups events by their copied timestamps and combines explicit bracketed process IDs with executable names.
+
+For headerless tables, choose Table rows, then enter the column names in order or select the editable 11-column Entra sample preset. Records are separated by full timestamps. Without headings, values are numbered; field names are never guessed. Review warnings about mismatched rows. Alternating lines is available only for strictly alternating one-line keys and values. Blank lines are meaningful in this mode.
+
+Remove icon-only lines strips copied UI glyphs such as ``; inline symbols remain. Copy formatted text copies only the formatted result. Send to sanitizer transfers it to the sanitizer input and asks before replacing existing text. Choose Sanitize afterward. The tools keep independent text in the same tab without browser storage. Truncated source text remains truncated; export from the portal if you need the complete value.
+
+Quick cleanup on the Sanitizer tab previews simpler changes to the original text. New investigation clears both tools.
+
 ## 1. Start the application
 
 1. Extract the entire `Log-Sani.zip` file.

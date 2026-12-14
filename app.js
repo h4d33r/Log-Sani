@@ -107,6 +107,67 @@
     }
     $("undo").onclick = () => edit(history.pop(), future);
     $("redo").onclick = () => edit(future.pop());
+    // Keep source order and literal values. Only transform recognized clipboard layouts.
+    function formatLog(source) {
+      const timestamp = /^(?:\d{4}-\d\d-\d\d[T ]|\d{1,2}[./-]\d{1,2}[./-]\d{4},? |(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2},? \d{4},? )\d{1,2}:\d{2}:\d{2}/i;
+      const fields = /^(?:TimeGenerated(?: \[UTC\])?|Timestamp|DeviceName|AccountName|IPAddress|RemoteIP|LocalIP|ProcessCommandLine|FileName|ActionType|UserPrincipalName|metadata\.event_timestamp|metadata\.event_type|principal\.hostname|target\.hostname):?$/i;
+      const chrome = /^(?:[\uE000-\uF8FF]+|Copy to clipboard|Expand row|Collapse row|Show more|Show less|Expand all|Collapse all)$/i;
+      const lines = source.split("\n");
+      const out = [];
+      let removed = 0, events = 0;
+      const headerIndex = lines.findIndex(line => line.trim());
+      const header = lines[headerIndex] || "";
+      const columns = header.split("\t");
+      const table = columns.length > 1 && columns.some(c => fields.test(c.trim())) &&
+        columns.every(c => c.trim()) && !source.includes('"') &&
+        lines.every(line => !line.trim() || line.split("\t").length === columns.length);
+      let blank = false;
+      for (let i=0; i<lines.length; i++) {
+        const raw = lines[i], value = raw.trim();
+        if (!value) { blank = true; continue; }
+        if (table && $("rows").checked) {
+          if (i === headerIndex) continue;
+          if (events++) out.push("");
+          raw.split("\t").forEach((v,j) => out.push(columns[j] + ": " + v));
+          continue;
+        }
+        if ($("noise").checked && chrome.test(value)) { removed++; continue; }
+        const start = timestamp.test(value) || /^(?:TimeGenerated(?: \[UTC\])?|Timestamp|metadata\.event_timestamp)(?:$|:|\t)/i.test(value);
+        if (start) events++;
+        if (out.length && (start || (blank && !$("compact").checked))) out.push("");
+        blank = false;
+        const next = lines[i+1];
+        if ($("rows").checked && fields.test(value) && next?.trim() &&
+            !fields.test(next.trim()) && !chrome.test(next.trim()) && !raw.includes("\t") &&
+            !next.includes("\t") && (!timestamp.test(next.trim()) || /time/i.test(value))) {
+          out.push(raw.replace(/:\s*$/, "") + ": " + next);
+          i++;
+        } else out.push(raw);
+      }
+      $("stats").textContent = events + " event starts · " + removed + " interface lines removed · Review before applying. Originals are visible.";
+      return out.join("\n");
+    }
+    const logDialog = $("logDialog");
+    function previewLog() {
+      const result = formatLog(ui.input.value);
+      $("logPreview").textContent = result;
+      $("applyLog").disabled = !result || result === ui.input.value;
+    }
+    $("formatLog").onclick = () => {
+      if (!ui.input.value.trim()) return setStatus("Paste a log into Original log first.", "error");
+      $("noise").checked = false;
+      previewLog();
+      logDialog.showModal();
+    };
+    for (const id of ["noise","compact","rows"]) $(id).onchange = previewLog;
+    $("cancelLog").onclick = () => logDialog.close();
+    $("applyLog").onclick = () => {
+      if (ui.input.value.length > 4000000 && !confirm("This log exceeds the undo limit. Apply without undo?")) return;
+      transform($("logPreview").textContent);
+      logDialog.close();
+      setStatus("Log formatted. Review the original pane, then sanitize before sharing.");
+    };
+    logDialog.onclose = () => { $("logPreview").textContent = ""; };
     $("json").onclick = () => {
       // Preserve numeric precision, key order and duplicate keys.
       try { JSON.parse(ui.input.value); } catch { return setStatus("Select a complete JSON document by placing it in the original pane.", "error"); }
@@ -143,7 +204,8 @@
     $("settings").onclick = () => { $("feedback").textContent = ""; $("drawer").showModal(); };
     $("close").onclick = () => $("drawer").close();
     $("newCase").onclick = () => {
-      if (!confirm("Remove logs, keys, review decisions and custom replacements? Detection lists and custom masking rules will stay.")) return;
+      if (!confirm("Remove sanitizer and formatter logs, keys, review decisions and custom replacements? Detection lists and custom masking rules will stay.")) return;
+      $("clearFormatterBtn").click();
       replacementRules = [];
       renderReplacementRules();
       clearAll();
@@ -320,7 +382,7 @@
       }
     }
     document.addEventListener("keydown", e => {
-      if (working || $("drawer").open) return;
+      if (working || $("drawer").open || logDialog.open || $("sanitizerView").classList.contains("hidden")) return;
       if (document.body.classList.contains("private")) {
         if (e.key === "Escape") $("private").click();
         return;

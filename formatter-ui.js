@@ -1,0 +1,172 @@
+"use strict";
+(() => {
+  const get = id => document.getElementById(id);
+  let formatted = "";
+  let headingRanges = [], styles = [], selectedRange = null;
+  const headingColors = {blue: "#8acbfa", green: "#9be7b5", amber: "#ffd166", plain: ""};
+  function pieces() {
+    const cuts = new Set([0, formatted.length]);
+    for (const range of [...headingRanges, ...styles]) { cuts.add(range.start); cuts.add(range.end); }
+    const sorted = [...cuts].sort((a, b) => a - b);
+    return sorted.slice(0, -1).map((start, i) => {
+      const end = sorted[i + 1];
+      return {text: formatted.slice(start, end),
+        heading: headingRanges.some(r => r.start <= start && r.end >= end),
+        bold: styles.some(r => r.type === "bold" && r.start <= start && r.end >= end),
+        highlight: styles.some(r => r.type === "highlight" && r.start <= start && r.end >= end)};
+    });
+  }
+  function render() {
+    const fragment = document.createDocumentFragment();
+    for (const part of pieces()) {
+      const span = document.createElement("span");
+      span.textContent = part.text;
+      if (part.heading) span.classList.add("formatted-heading", "heading-" + get("formatterHeadingColor").value);
+      if (part.bold) span.classList.add("formatted-bold");
+      if (part.highlight) span.classList.add("formatted-highlight");
+      fragment.appendChild(span);
+    }
+    get("formatterOutput").replaceChildren(fragment);
+  }
+  function captureSelection() {
+    const selection = window.getSelection();
+    const output = get("formatterOutput");
+    if (!selection || !selection.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    if (!output.contains(range.startContainer) || !output.contains(range.endContainer)) return;
+    const before = range.cloneRange();
+    before.selectNodeContents(output);
+    before.setEnd(range.startContainer, range.startOffset);
+    const start = before.toString().length;
+    selectedRange = {start, end: start + range.toString().length};
+  }
+  function applyStyle(type) {
+    captureSelection();
+    if (!formatted || !selectedRange) { status("Select some text in the formatted result first."); return; }
+    const { start, end } = selectedRange;
+    if (type === "clear") {
+      styles = styles.flatMap(range => {
+        if (range.end <= start || range.start >= end) return [range];
+        const remaining = [];
+        if (range.start < start) remaining.push({...range, end: start});
+        if (range.end > end) remaining.push({...range, start: end});
+        return remaining;
+      });
+    } else styles.push({start, end, type});
+    render();
+    status("Appearance updated. Copy with styling keeps bold, highlights and heading colors in apps that support rich text.");
+  }
+  for (const [id, type] of [["boldFormattedBtn", "bold"], ["highlightFormattedBtn", "highlight"], ["clearFormattedStyleBtn", "clear"]]) {
+    get(id).addEventListener("mousedown", event => { captureSelection(); event.preventDefault(); });
+    get(id).addEventListener("click", () => applyStyle(type));
+  }
+  get("formatterOutput").addEventListener("mouseup", captureSelection);
+  get("formatterOutput").addEventListener("keyup", captureSelection);
+  get("formatterHeadingColor").addEventListener("change", render);
+  get("resetFormattedStylesBtn").addEventListener("click", () => {
+    styles = []; selectedRange = null;
+    get("formatterHeadingColor").value = "blue";
+    render();
+    status("Appearance reset. Text is unchanged.");
+  });
+  const tabs = [get("sanitizerTab"), get("formatterTab")];
+  function show(formatter) {
+    get("sanitizerView").classList.toggle("hidden", formatter);
+    get("formatterView").classList.toggle("hidden", !formatter);
+    tabs[0].setAttribute("aria-pressed", String(!formatter));
+    tabs[1].setAttribute("aria-pressed", String(formatter));
+  }
+  tabs[0].addEventListener("click", () => show(false));
+  tabs[1].addEventListener("click", () => show(true));
+  const status = text => { get("formatterStatus").textContent = text; };
+  const explanations = {
+    auto: "Automatic — tries to recognize field headings or a timestamped timeline. Use this first for mixed Defender/Sentinel details. If headings are inferred, check their pairing in the result.",
+    fields: "Field / value details — joins headings to their values, keeping multiline descriptions, commands and JSON together. Use for expanded alert/event details. Known headings and likely CamelCase/snake_case headings are recognized; uncertain text is kept.",
+    rows: "Table rows — for copied results containing values but no column titles, such as Entra sign-in lists. Each full timestamp starts a record. Enter headings in copied column order, or leave them empty for Value 1, Value 2, etc. Check the Entra preset against your view.",
+    timeline: "Timeline — groups events under their date and time. Explicit [PID] + executable lines become Process entries; commands and detail fields stay underneath. Use for Defender process/activity timelines, not ordinary field/value lists.",
+    alternating: "Alternating field / value lines — line 1 is a heading, line 2 its value, line 3 the next heading, and so on. Example: AppId ↵ 123 becomes AppId: 123. Use when EVERY value is exactly one line; a multiline description or missing empty-value line will shift all later pairs."
+  };
+  function explainMode() { get("formatterModeHelp").textContent = explanations[get("formatterMode").value]; }
+  explainMode();
+  function invalidate() {
+    formatted = "";
+    headingRanges = []; styles = []; selectedRange = null;
+    get("formatterOutput").textContent = "";
+    status("Input or options changed. Select Format text.");
+  }
+  get("formatterInput").addEventListener("input", invalidate);
+  get("formatterColumns").addEventListener("input", invalidate);
+  get("formatterIcons").addEventListener("change", invalidate);
+  get("formatterMode").addEventListener("change", () => {
+    explainMode();
+    get("formatterColumnsPanel").classList.toggle("hidden", get("formatterMode").value !== "rows");
+    invalidate();
+  });
+  get("entraColumnsBtn").addEventListener("click", () => {
+    get("formatterColumns").value = "Time\nRecord ID\nUser\nApplication\nStatus\nError code\nIP address\nLocation\nConditional access\nAgentic status\nAuthentication requirement";
+    invalidate();
+  });
+  get("formatBtn").addEventListener("click", () => {
+    if (!get("formatterInput").value.trim()) { status("Paste text first."); return; }
+    const result = LogFormatter.format(get("formatterInput").value, {
+      mode: get("formatterMode").value,
+      columns: get("formatterColumns").value,
+      removeIcons: get("formatterIcons").checked
+    });
+    formatted = result.text;
+    headingRanges = result.headingRanges || [];
+    styles = []; selectedRange = null;
+    render();
+    status("Formatted using " + result.mode + " layout. " + result.warnings.join(" "));
+  });
+  get("copyFormattedBtn").addEventListener("click", async () => {
+    if (!formatted) { status("Format text first."); return; }
+    try { await navigator.clipboard.writeText(formatted); status("Formatted text copied."); }
+    catch (_) {
+      const helper = document.createElement("textarea");
+      helper.value = formatted;
+      helper.className = "clipboard-helper";
+      document.body.appendChild(helper);
+      helper.select();
+      const success = document.execCommand("copy");
+      helper.remove();
+      status(success ? "Formatted text copied." : "Copy was blocked. Select the result and copy it manually.");
+    }
+  });
+  get("copyStyledFormattedBtn").addEventListener("click", async () => {
+    if (!formatted) { status("Format text first."); return; }
+    const escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const color = headingColors[get("formatterHeadingColor").value];
+    const html = '<pre style="white-space:pre-wrap;background:#050a0e;color:#c5e4e1;padding:14px;font-family:Consolas,monospace">' + pieces().map(part => {
+      const rules = [];
+      if (part.bold || part.heading && color) rules.push("font-weight:700");
+      if (part.heading && color) rules.push("color:" + color);
+      if (part.highlight) rules.push("background-color:#ffe28a", "color:#1c1605");
+      return '<span style="' + rules.join(";") + '">' + escape(part.text) + '</span>';
+    }).join("") + '</pre>';
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/plain": new Blob([formatted], {type: "text/plain"}),
+        "text/html": new Blob([html], {type: "text/html"})
+      })]);
+      status("Copied with styling. Paste into an app that supports rich text; plain-text apps receive the same text without styling.");
+    } catch (_) {
+      status("Rich-text copy is unavailable in this browser or local-page context. Select and copy the styled result manually, or use Copy plain text.");
+    }
+  });
+  get("sendFormattedBtn").addEventListener("click", () => {
+    if (!formatted) { status("Format text first."); return; }
+    if (get("input").value && get("input").value !== formatted && !window.confirm("Replace the current sanitizer input with the formatted text?")) return;
+    get("input").value = formatted;
+    get("input").dispatchEvent(new Event("input", { bubbles: true }));
+    show(false);
+    get("status").textContent = "Formatted text added. Select Sanitize to mask it.";
+    get("input").focus();
+  });
+  get("clearFormatterBtn").addEventListener("click", () => {
+    get("formatterInput").value = "";
+    get("formatterColumns").value = "";
+    invalidate();
+    status("Formatter cleared.");
+  });
+})();

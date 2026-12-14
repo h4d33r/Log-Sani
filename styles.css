@@ -465,3 +465,31 @@ dialog .custom-rule-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
   dialog .custom-rule-form { grid-template-columns:1fr; }
   .review-actions { min-width:0; }
 }
+#formatLog { color:#ffbd90; border-color:#936443; }
+#logDialog { margin:auto; height:auto; border-radius:12px; }
+#logDialog .controls { position:static; justify-content:flex-start; gap:14px; }
+#logPreview { height:48vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0d1117; padding:16px; border:1px solid var(--border); border-radius:8px; color:#d6e0ed; font:14px/22px Consolas,monospace; }
+#stats { color:#ffd175; }
+.tool-tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.tool-tabs button[aria-pressed="true"] { background: #16354d; border-color: var(--accent); color: #c9e9ff; }
+.formatter-options { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 14px 0; }
+.formatter-options select { background: var(--panel); color: var(--text); padding: 8px; border: 1px solid var(--border); border-radius: 7px; }
+#formatterColumnsPanel { margin: 0 0 14px; }
+#formatterColumns { min-height: 90px; margin: 6px 0; }
+#formatterStatus { color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+.formatter-mode-help { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border-hot); border-radius: 8px; background: #101f2b; color: #c5deed; font-size: 13px; line-height: 1.6; }
+.formatter-style-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); }
+.formatter-style-tools > span { color: var(--muted); font-size: 12px; }
+.formatter-style-tools select { padding: 7px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+.formatted-bold { font-weight: 750; }
+.formatted-heading:not(.heading-plain) { font-weight: 750; }
+.heading-blue { color: #8acbfa; }
+.heading-green { color: #9be7b5; }
+.heading-amber { color: #ffd166; }
+.formatted-highlight { background-color: #ffe28a; color: #1c1605; }
+#formatterView .panes { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+body:has(#formatterView:not(.hidden)) :is(#private,#settings), .private .tool-tabs, .focus .tool-tabs { display:none; }
+.tool-tabs { margin-bottom:10px; padding-bottom:8px; }
+#sanitizerView :is(.editor,.output,.lines) { height:clamp(265px,calc(100dvh - 445px),900px); }
+.focus #sanitizerView :is(.editor,.output,.lines) { height:calc(100dvh - 280px); }
+@media(max-width:900px) { #formatterView .panes { grid-template-columns:1fr; } }

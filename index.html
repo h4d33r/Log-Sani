@@ -26,6 +26,46 @@
   </header>
 
   <main>
+    <nav class="tool-tabs" aria-label="Tools">
+      <button type="button" id="sanitizerTab" aria-pressed="true">Sanitizer</button>
+      <button type="button" id="formatterTab" aria-pressed="false">Formatter</button>
+    </nav>
+    <section id="formatterView" class="hidden" aria-labelledby="formatterTitle">
+      <div class="section-head"><div><h2 id="formatterTitle">Format copied log details</h2><p>Rearranges text only. Values are not masked, shortened, decoded, or executed.</p></div></div>
+      <div class="formatter-options">
+        <label>Layout <select id="formatterMode"><option value="auto">Automatic</option><option value="fields">Field / value details</option><option value="rows">Table rows (headings missing)</option><option value="timeline">Timeline</option><option value="alternating">Alternating field / value lines</option></select></label>
+        <label><input type="checkbox" id="formatterIcons" checked> Remove icon-only lines (, , etc.)</label>
+      </div>
+      <p id="formatterModeHelp" class="formatter-mode-help"></p>
+      <p class="hint">For Entra sign-in table copies, choose Table rows and supply the headings. Automatic layout recognizes known detail labels; unknown text stays unchanged. Alternating lines is only for strict one-line field/value pairs.</p>
+      <div id="formatterColumnsPanel" class="hidden">
+        <label for="formatterColumns">Column headings, in the same order as copied (one per line)</label>
+        <textarea id="formatterColumns" class="rule-input" rows="3" placeholder="Leave empty to use Value 1, Value 2, etc."></textarea>
+        <button type="button" id="entraColumnsBtn">Use Entra sample headings</button>
+        <p class="hint">This preset matches the 11-column sample you provided. Check the names and order for your current view. An empty heading list never guesses column names.</p>
+      </div>
+      <div class="panes">
+        <div class="pane"><div class="pane-head"><h2>Paste Defender / Sentinel text</h2></div><textarea id="formatterInput" class="editor" spellcheck="false" autocomplete="off" aria-label="Original formatter text"></textarea></div>
+        <div class="pane"><div class="pane-head"><h2>Formatted result · unmasked</h2></div><pre id="formatterOutput" class="output" tabindex="0" aria-label="Formatted output"></pre></div>
+      </div>
+      <div class="formatter-style-tools" aria-label="Result appearance">
+        <span>Select result text, then:</span>
+        <button type="button" id="boldFormattedBtn">Bold</button>
+        <button type="button" id="highlightFormattedBtn">Highlight</button>
+        <button type="button" id="clearFormattedStyleBtn">Clear selected styling</button>
+        <label>Headings <select id="formatterHeadingColor"><option value="blue">Blue</option><option value="green">Green</option><option value="amber">Amber</option><option value="plain">Plain</option></select></label>
+        <button type="button" id="resetFormattedStylesBtn">Reset appearance</button>
+      </div>
+      <div class="toolbar">
+        <button type="button" id="formatBtn" class="primary">Format text</button>
+        <button type="button" id="copyFormattedBtn">Copy plain text</button>
+        <button type="button" id="copyStyledFormattedBtn">Copy with styling</button>
+        <button type="button" id="sendFormattedBtn">Send to sanitizer</button>
+        <button type="button" id="clearFormatterBtn" class="danger">Clear formatter</button>
+      </div>
+      <p id="formatterStatus" role="status" aria-live="polite">Ready. Paste text and choose a layout.</p>
+    </section>
+    <section id="sanitizerView" aria-label="Sanitizer">
     <div class="controls">
       <select id="preset" aria-label="Detection preset">
         <option>Standard</option><option>Defender XDR</option><option>Sentinel</option><option>Entra ID</option><option>Phishing</option><option>Network</option><option>Strict privacy</option><option>Preserve IOCs</option>
@@ -64,6 +104,7 @@
       <button type="button" id="searchNextBtn">Next</button>
       <span id="searchSummary" aria-live="polite">0 matches</span>
       <button id="undo">Undo</button><button id="redo">Redo</button>
+      <button id="formatLog" title="Preview cleanup for copied timelines and log tables">Quick cleanup</button>
       <button id="json">Format JSON</button><button id="kql" title="Split simple KQL pipelines onto lines">Format KQL</button>
     </section>
 
@@ -107,6 +148,18 @@
       </div>
     </section>
 
+    <dialog id="logDialog" aria-labelledby="formatTitle">
+      <h2 id="formatTitle">Quick cleanup</h2>
+      <p>Separate timestamped events in their original order. Formatting does not mask sensitive data.</p>
+      <div class="controls">
+        <label><input id="compact" type="checkbox" checked> Remove blank lines within events</label>
+        <label><input id="rows" type="checkbox" checked> Group known fields and tabular rows</label>
+        <label><input id="noise" type="checkbox"> Remove standalone icons and common interface labels</label>
+      </div>
+      <p id="stats" role="status"></p>
+      <pre id="logPreview" tabindex="0"></pre>
+      <div class="controls"><button id="applyLog" class="primary">Apply to original</button><button id="cancelLog">Cancel</button></div>
+    </dialog>
     <dialog id="drawer" aria-label="Tools and settings">
       <div class="controls"><h2>Tools &amp; settings</h2><button id="close">Done</button></div>
       <p id="feedback" role="status"></p>
@@ -180,10 +233,13 @@
       </div>
     </details>
   </dialog>
+    </section>
   </main>
 
   <script src="sanitizer-engine.js" defer></script>
 
   <script src="app.js" defer></script>
+  <script src="formatter-engine.js" defer></script>
+  <script src="formatter-ui.js" defer></script>
 </body>
 </html>

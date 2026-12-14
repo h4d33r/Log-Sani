@@ -74,6 +74,38 @@ with sync_playwright() as pw:
     p.fill("#searchText", "hello")
     p.click("#searchNextBtn")
     assert p.evaluate("getSelection().toString()") == "hello"
+    log = "Dec 14, 2026 9:12:03 AM\n\n\ue974\nShow more\nDeviceName\nWS-01\n\nProcessCommandLine\ncmd /c echo A | B\nDec 14, 2026 9:12:04 AM\nEvent 2"
+    p.fill("#input", log)
+    p.click("#formatLog")
+    assert "Show more" in p.text_content("#logPreview")
+    p.check("#noise")
+    p.click("#cancelLog")
+    assert p.input_value("#input") == log
+    p.click("#formatLog")
+    p.check("#noise")
+    p.click("#applyLog")
+    assert p.input_value("#input") == "Dec 14, 2026 9:12:03 AM\nDeviceName: WS-01\nProcessCommandLine: cmd /c echo A | B\n\nDec 14, 2026 9:12:04 AM\nEvent 2"
+    p.click("#undo")
+    assert p.input_value("#input") == log
+    for sample, expected in [
+        ("TimeGenerated\tIPAddress\n2026-12-14T09:00:00Z\t10.1.2.3", "TimeGenerated: 2026-12-14T09:00:00Z\nIPAddress: 10.1.2.3"),
+        ("metadata.event_timestamp\n2026-12-14T09:00:00Z\nprincipal.hostname\nsrv01", "metadata.event_timestamp: 2026-12-14T09:00:00Z\nprincipal.hostname: srv01")
+    ]:
+        sanitize(sample)
+        p.click("#formatLog")
+        p.click("#applyLog")
+        assert p.input_value("#input") == expected and p.is_disabled("#copyBtn")
+    p.click("#formatterTab")
+    assert not p.is_visible("#input")
+    p.fill("#formatterInput", "DeviceName\nserver.example\nseverity\nMedium")
+    p.click("#formatBtn")
+    assert "DeviceName: server.example" in p.text_content("#formatterOutput")
+    p.select_option("#formatterHeadingColor", "green")
+    assert p.is_visible("#formatterOutput .heading-green")
+    p.click("#sendFormattedBtn")
+    assert "DeviceName: server.example" in p.input_value("#input") and p.is_disabled("#copyBtn")
+    p.click("#newCase")
+    assert not p.input_value("#formatterInput")
     for width in [1366,1024,768,390]:
         p.set_viewport_size({"width":width,"height":768})
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
