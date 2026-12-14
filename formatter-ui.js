@@ -71,15 +71,34 @@
     render();
     status("Appearance reset. Text is unchanged.");
   });
-  const tabs = [get("sanitizerTab"), get("formatterTab")];
-  function show(formatter) {
-    get("sanitizerView").classList.toggle("hidden", formatter);
-    get("formatterView").classList.toggle("hidden", !formatter);
-    tabs[0].setAttribute("aria-pressed", String(!formatter));
-    tabs[1].setAttribute("aria-pressed", String(formatter));
+  const views = ["sanitizer","formatter","notes"];
+  function show(view) {
+    for (const name of views) {
+      get(name+"View").classList.toggle("hidden",name !== view);
+      get(name+"Tab").setAttribute("aria-pressed",String(name === view));
+    }
   }
-  tabs[0].addEventListener("click", () => show(false));
-  tabs[1].addEventListener("click", () => show(true));
+  for (const name of views) get(name+"Tab").addEventListener("click",()=>show(name));
+  const refreshHeading = () => {
+    const input = get("formatterInput");
+    const selected = input.value.slice(input.selectionStart,input.selectionEnd).trim();
+    get("addHeading").classList.toggle("hidden", !["auto","fields"].includes(get("formatterMode").value) ||
+      !selected || selected.length > 150 || selected.includes("\n"));
+  };
+  get("formatterInput").addEventListener("select",refreshHeading);
+  get("formatterInput").addEventListener("selectionchange",refreshHeading);
+  get("formatterInput").addEventListener("input",refreshHeading);
+  get("richTools").addEventListener("change",()=>{
+    const enabled = get("richTools").checked;
+    for (const id of ["styleBar","copyStyledFormattedBtn"]) get(id).classList.toggle("hidden",!enabled);
+    if (!enabled) { styles = []; selectedRange = null; render(); }
+  });
+  function showExtras(values) {
+    get("extras").open = false;
+    get("extras").classList.toggle("hidden",!values.length);
+    get("extrasTitle").textContent = "Additional summary values ("+values.length+") · excluded from result";
+    get("extraValues").textContent = values.join("\n");
+  }
   const status = text => { get("formatterStatus").textContent = text; };
   const explanations = {
     list: "Split a plain list literally. Each item gets its own line. Quoted separators also split.",
@@ -94,6 +113,7 @@
   function explainMode() { get("formatterModeHelp").textContent = explanations[get("formatterMode").value]; }
   explainMode();
   function invalidate() {
+    showExtras([]);
     formatted = "";
     get("formatReport").textContent = "";
     headingRanges = []; styles = []; selectedRange = null;
@@ -130,7 +150,7 @@
     const mode = get("formatterMode").value;
     get("listOptions").classList.toggle("hidden",mode !== "list");
     get("fieldOptions").classList.toggle("hidden",!["auto","fields"].includes(mode));
-    get("addHeading").classList.toggle("hidden",!["auto","fields"].includes(mode));
+    refreshHeading();
     get("formatterColumnsPanel").classList.toggle("hidden", get("formatterMode").value !== "rows");
     invalidate();
   });
@@ -149,6 +169,7 @@
         get("delimiter").value === "tab" ? "\t" : get("delimiter").value,
       removeIcons: get("formatterIcons").checked
     });
+    showExtras(result.extras || []);
     formatted = result.text;
     headingRanges = result.headingRanges || [];
     styles = []; selectedRange = null;
@@ -197,7 +218,7 @@
     if (get("input").value && get("input").value !== formatted && !window.confirm("Replace the current sanitizer input with the formatted text?")) return;
     get("input").value = formatted;
     get("input").dispatchEvent(new Event("input", { bubbles: true }));
-    show(false);
+    show("sanitizer");
     get("status").textContent = "Formatted text added. Select Sanitize to mask it.";
     get("input").focus();
   });

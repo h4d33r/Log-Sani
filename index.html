@@ -29,7 +29,67 @@
     <nav class="tool-tabs" aria-label="Tools">
       <button type="button" id="sanitizerTab" aria-pressed="true">Sanitizer</button>
       <button type="button" id="formatterTab" aria-pressed="false">Formatter</button>
+      <button type="button" id="notesTab" aria-pressed="false">Investigation notes</button>
     </nav>
+    <section id="notesView" class="hidden" aria-label="Investigation notes">
+      <div class="caseBar">
+        <h2>Investigation notes</h2>
+        <span id="saveState" role="status">In memory only</span>
+        <button id="openCase">Open notes</button>
+        <input type="file" id="caseFile" accept=".json,application/json" hidden>
+        <button id="saveCase">Save encrypted notes</button>
+        <button id="handoff" class="primary">Prepare handoff</button>
+      </div>
+      <div class="caseGrid">
+        <div class="caseSide">
+          <div class="caseCard">
+            <label>Incident reference or title<input id="caseTitle" placeholder="Case ID or short title"></label>
+            <div class="caseRow">
+              <label>Status<select id="caseStatus"><option>Investigating</option><option>Waiting</option><option>Escalated</option><option>Contained</option><option>Closed</option></select></label>
+              <label>Severity<select id="caseSeverity"><option>Unassigned</option><option>Informational</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label>
+            </div>
+            <label>Owner / next shift<input id="caseOwner" placeholder="Who is taking over?"></label>
+            <label>Current assessment<textarea id="assessment" rows="4" placeholder="Impact, affected assets and evidence so far"></textarea></label>
+            <label class="nextLabel">Next action<textarea id="nextAction" rows="3" placeholder="What should happen next, by whom and when?"></textarea></label>
+          </div>
+          <p class="hint">One investigation per tab. Save a file before closing. Masked tokens can differ in meaning across excerpts. Notes may include sensitive text. Review the handoff before sharing.</p>
+          <button class="danger" id="resetNotes">Clear notes</button>
+        </div>
+        <div>
+          <div class="caseCard">
+            <div class="caseBar"><h3 id="entryTitle">Add an entry</h3>
+              <select id="entryType" aria-label="Entry type"><option>Finding</option><option>Evidence</option><option>Indicator</option><option>Action taken</option><option>Task</option><option>Question</option></select>
+            </div>
+            <textarea id="entryText" rows="4" aria-label="Entry text" placeholder="Record what you found, the source and any relevant event time. Ctrl + Enter to add."></textarea>
+            <div class="caseBar"><label class="pinCheck"><input id="entryPin" type="checkbox"> Pin for handoff</label>
+              <button id="cancelEntry" class="hidden">Cancel edit</button><button id="addEntry" class="primary">Add entry</button></div>
+          </div>
+          <div class="caseBar caseSearch"><h3>Activity</h3><span id="tally"></span>
+            <input id="findEntry" type="search" aria-label="Search activity" placeholder="Search notes">
+            <select id="entryFilter" aria-label="Filter activity"><option>All entries</option><option>Pinned</option><option>Open tasks</option><option>Indicators</option><option>Evidence</option></select>
+          </div>
+          <div id="entries"></div>
+        </div>
+      </div>
+      <dialog id="handoffBox" aria-label="Shift handoff">
+        <div class="caseBar"><h2>Shift handoff</h2><button id="closeHandoff">Close</button></div>
+        <p>Review before sharing. Manually entered notes are unmasked. Times show when entries were added in UTC.</p>
+        <label><input id="includeHistory" type="checkbox"> Include remaining activity</label>
+        <pre id="previewHandoff"></pre>
+        <div class="caseBar"><span id="handoffStatus" role="status"></span><button id="copyHandoff">Copy as shown</button><button id="sanitizeHandoff" class="primary">Review in sanitizer</button></div>
+      </dialog>
+      <dialog id="lockBox" aria-labelledby="lockTitle">
+        <form id="lockForm" autocomplete="off">
+          <h2 id="lockTitle">Save encrypted notes</h2>
+          <p id="lockHint"></p>
+          <label>Passphrase<input type="password" id="pass" autocomplete="new-password" required></label>
+          <label id="repeatLabel">Repeat passphrase<input type="password" id="repeatPass" autocomplete="new-password"></label>
+          <p id="lockError" role="alert"></p>
+          <div class="caseBar"><button id="cancelLock" type="button">Cancel</button><button id="submitLock" class="primary">Save</button></div>
+        </form>
+      </dialog>
+    </section>
+
     <section id="formatterView" class="hidden" aria-labelledby="formatterTitle">
       <div class="section-head"><div><h2 id="formatterTitle">Format logs</h2><p>Rearranges text only. Values are not masked, shortened, decoded, or executed.</p></div></div>
       <div class="formatter-options">
@@ -42,9 +102,9 @@
       </div>
       <details id="fieldOptions">
         <summary>Custom headings &amp; repeated summaries</summary>
-        <p>Enter one field name per line or highlight one in the original log and click Add heading. Use Automatic or Field / value details. Save settings to reuse headings later.</p>
+        <p>Enter one field name per line or highlight one in the original log and click Use selection as field name. Use Automatic or Field / value details. Save settings to reuse headings later.</p>
         <textarea id="extraHeadings" class="rule-input" aria-label="Additional field names" placeholder="Example field name" maxlength="16000" spellcheck="false"></textarea>
-        <label><input id="collapseSummary" type="checkbox" checked> Hide verified duplicate summary values</label>
+        <label><input id="collapseSummary" type="checkbox" checked> Hide verified duplicates in additional values</label>
       </details>
       <p id="formatterModeHelp" class="formatter-mode-help"></p>
       <div id="formatterColumnsPanel" class="hidden">
@@ -54,22 +114,22 @@
         <p class="hint">This example uses 11 Entra columns. Check the names and order for your current view. An empty heading list never guesses column names.</p>
       </div>
       <div class="panes">
-        <div class="pane"><div class="pane-head"><h2>Original log</h2><button id="addHeading" title="Highlight a field name in this pane first">Add heading</button></div><textarea id="formatterInput" class="editor" spellcheck="false" autocomplete="off" aria-label="Original formatter text"></textarea></div>
+        <div class="pane"><div class="pane-head"><h2>Original log</h2><button id="addHeading" class="hidden" title="Use this name when pairing fields and values">Use selection as field name</button></div><textarea id="formatterInput" class="editor" spellcheck="false" autocomplete="off" aria-label="Original formatter text"></textarea></div>
         <div class="pane"><div class="pane-head"><h2>Formatted result · unmasked</h2></div><pre id="formatterOutput" class="output" tabindex="0" aria-label="Formatted output"></pre></div>
       </div>
       <p id="formatReport" aria-live="polite"></p>
-      <div class="formatter-style-tools" aria-label="Result appearance">
+      <details id="extras" class="hidden"><summary id="extrasTitle">Additional values</summary><pre id="extraValues"></pre></details>
+      <div id="styleBar" class="formatter-style-tools hidden" aria-label="Result appearance">
         <span>Select result text, then:</span>
         <button type="button" id="boldFormattedBtn">Bold</button>
         <button type="button" id="highlightFormattedBtn">Highlight</button>
         <button type="button" id="clearFormattedStyleBtn">Clear selected styling</button>
-        <label>Headings <select id="formatterHeadingColor"><option value="blue">Blue</option><option value="green">Green</option><option value="amber">Amber</option><option value="plain">Plain</option></select></label>
         <button type="button" id="resetFormattedStylesBtn">Reset appearance</button>
       </div>
       <div class="toolbar">
         <button type="button" id="formatBtn" class="primary">Format text</button>
         <button type="button" id="copyFormattedBtn">Copy plain text</button>
-        <button type="button" id="copyStyledFormattedBtn">Copy with styling</button>
+        <button type="button" id="copyStyledFormattedBtn" class="hidden">Copy with styling</button>
         <button type="button" id="sendFormattedBtn">Send to sanitizer</button>
         <button type="button" id="clearFormatterBtn" class="danger">Clear formatter</button>
       </div>
@@ -120,6 +180,7 @@
       <button type="button" id="maskSelectionBtn" class="manual-action" title="Mask this exact text everywhere and sanitize the entire log">Mask all matches</button>
       <button type="button" id="removeSelectionBtn" class="remove-action" title="Removes only the highlighted occurrence from the original text">Remove selected</button>
       <button type="button" id="removeAllMatchesBtn" class="remove-action" title="Removes every exact occurrence of the highlighted characters">Remove all matches</button>
+      <button id="toNotes" title="Review a result or selected excerpt in a new evidence entry">Add to notes</button>
       <button type="button" id="copyBtn">Copy result</button>
       <button type="button" id="clearBtn" class="danger">Clear text & key</button>
     </section>
@@ -171,8 +232,17 @@
       <pre id="logPreview" tabindex="0"></pre>
       <div class="controls"><button id="applyLog" class="primary">Apply to original</button><button id="cancelLog">Cancel</button></div>
     </dialog>
+    </section>
     <dialog id="drawer" aria-label="Tools and settings">
       <div class="controls"><h2>Tools &amp; settings</h2><button id="close">Done</button></div>
+      <section id="appearance">
+        <h3>Reading and appearance</h3>
+        <label>Text size <input type="range" min="12" max="24" step="1" id="textSize" value="14"> <output id="sizeValue" for="textSize">14 px</output></label>
+        <button id="defaultSize">Reset size</button>
+        <p id="sampleText">Preview · Original, result and notes</p>
+        <label>Formatter headings <select id="formatterHeadingColor"><option value="blue">Blue</option><option value="green">Green</option><option value="amber">Amber</option><option value="plain">Plain</option></select></label>
+        <label><input id="richTools" type="checkbox"> Show rich-text tools in Formatter</label>
+      </section>
       <p id="feedback" role="status"></p>
     <section class="custom-rules-panel" aria-labelledby="customRulesTitle">
       <div class="section-head">
@@ -244,7 +314,6 @@
       </div>
     </details>
   </dialog>
-    </section>
   </main>
 
   <script src="sanitizer-engine.js" defer></script>
@@ -252,5 +321,6 @@
   <script src="app.js" defer></script>
   <script src="formatter-engine.js" defer></script>
   <script src="formatter-ui.js" defer></script>
+  <script src="notes.js" defer></script>
 </body>
 </html>

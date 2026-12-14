@@ -83,7 +83,7 @@
       }
       updateScope();
       $("mode").dataset.level = restored || exposed ? "danger" : pending || mode === "stale" ? "warn" : ready ? "ok" : "";
-      ui.copyBtn.disabled = ui.downloadBtn.disabled = !ready;
+      ui.copyBtn.disabled = ui.downloadBtn.disabled = $("toNotes").disabled = !ready;
       ui.copyBtn.textContent = restored ? "Copy unavailable" : exposed || pending ? "Review & copy" : "Copy sanitized text";
       $("undo").disabled = working || !history.length;
       $("redo").disabled = working || !future.length;
@@ -209,10 +209,19 @@
       transform(source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[ \t]*\|[ \t]*/g,
         (s,i) => s.trim() === "|" ? (i && source[i-1] !== "\n" ? "\n" : "") + "| " : s));
     };
+    function resizeText() {
+      const px = $("textSize").value;
+      document.documentElement.style.setProperty("--reading-size",px+"px");
+      $("sizeValue").textContent = px+" px";
+      updateLines();
+    }
+    $("textSize").oninput = resizeText;
+    $("defaultSize").onclick = () => { $("textSize").value = 14; resizeText(); };
     $("settings").onclick = () => { $("feedback").textContent = ""; $("drawer").showModal(); };
     $("close").onclick = () => $("drawer").close();
     $("newCase").onclick = () => {
-      if (!confirm("Remove sanitizer and formatter logs, keys, review decisions and custom replacements? Detection lists and custom masking rules will stay.")) return;
+      if (!confirm("Clear investigation notes (including unsaved work), logs, keys, review decisions and custom replacements? Detection lists and custom masking rules will stay.")) return;
+      document.dispatchEvent(new Event("reset-investigation"));
       $("clearFormatterBtn").click();
       replacementRules = [];
       renderReplacementRules();
@@ -474,6 +483,7 @@
         version: 1,
         exportedAt: new Date().toISOString(),
         replacementRules,
+        appearance: {size:Number($("textSize").value), color:$("formatterHeadingColor").value, rich:$("richTools").checked},
         formatterHeadings: $("extraHeadings").value,
         ...config
       };
@@ -484,6 +494,14 @@
       const replacements = validateReplacementRules(config.replacementRules || []);
       const headings = config.formatterHeadings ?? "";
       if (typeof headings !== "string" || headings.length > 16000) throw Error("Invalid formatter headings.");
+      const appearance = config.appearance;
+      if (appearance) {
+        if (Number.isInteger(appearance.size)) $("textSize").value = appearance.size;
+        if (["blue","green","amber","plain"].includes(appearance.color)) $("formatterHeadingColor").value = appearance.color;
+        $("richTools").checked = appearance.rich === true;
+        $("richTools").dispatchEvent(new Event("change"));
+        resizeText();
+      }
       $("extraHeadings").value = headings;
       $("extraHeadings").dispatchEvent(new Event("input"));
       ui.clientDomains.value = clean.clientDomains.join("\n");
@@ -1046,6 +1064,13 @@
     ui.removeSelectionBtn.addEventListener("click", () => removeSelectedInputText(false));
     ui.removeAllMatchesBtn.addEventListener("click", () => removeSelectedInputText(true));
     ui.restoreBtn.addEventListener("click", restoreInput);
+    $("toNotes").onclick = () => {
+      if (!allowExport()) return;
+      const selection = window.getSelection();
+      const excerpt = selection && !selection.isCollapsed && ui.output.contains(selection.anchorNode) && ui.output.contains(selection.focusNode);
+      document.dispatchEvent(new CustomEvent("capture-result",{detail:excerpt ? selection.toString() : outputText}));
+    };
+    $("toNotes").onmousedown = e => e.preventDefault();
     ui.copyBtn.addEventListener("click", copyOutput);
     ui.copyReviewBtn.addEventListener("click", copyAllReviewValues);
     ui.selectAllSuggestionsBtn.addEventListener("click", toggleAllSuggestions);

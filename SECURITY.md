@@ -35,3 +35,7 @@ The release contains no detected network call, dynamic code execution, inline ev
 3. Review source changes for new network APIs, remote URLs, HTML-rendering sinks, and storage APIs.
 4. Publish checksums for release ZIPs when distributing them outside a trusted channel.
 5. Use a private security advisory process for vulnerability reports rather than asking reporters to post sensitive details publicly.
+
+## Investigation notes
+
+No automatic persistence. Explicit notes export uses Web Crypto AES-256-GCM with a random 12-byte IV and PBKDF2-HMAC-SHA-256 (600,000 iterations, random 16-byte salt). File contents are limited to 8 MiB before encryption. Use a strong unique passphrase. Losing it prevents recovery. Browser support is required and there is no plaintext fallback for file export. Encryption does not protect visible notes, clipboard content, screenshots, browser extensions or a compromised endpoint. Manually entered notes and copied handoffs can contain originals. Review before sharing. No automatic transfer to a ticketing system occurs.

@@ -9,7 +9,9 @@ Start with **Automatic** and choose **Format text**. Read the detected layout an
 - **Timeline** supports flattened English month-name timestamps with AM/PM and separates recognizable account and chain markers. Repeated events stay in the original order. Check timestamp-like text inside commands.
 - **Field / value details** also recognizes common Chronicle dotted fields. Review uncertain pairings against the left pane.
 
-Result appearance: select text in the result, then choose Bold or Highlight. Clear selected styling removes manual styles from that selection. Use Headings to choose blue, green, amber or plain field titles. Reset appearance removes manual styles and restores blue titles. Copy with styling supplies rich text plus plain text; Copy plain text and Send to sanitizer transfer only text. Rich copy requires clipboard support and permission in your browser. Appearance is held in memory only, is cleared on reformatting, and is not saved with sanitizer settings.
+Open **Tools & settings** in any tab to change the reading size from 12 to 24 px, choose heading color or enable rich-text controls. Bold and Highlight work on selected formatted text. Only **Copy with styling** retains them in compatible applications. Manual styling resets on formatting. Export settings from Sanitizer to reuse display preferences.
+
+Expanded rows keep leftover summary values in a separate disclosure. Inspect this before sharing. Only the result pane is copied or sent to the sanitizer.
 
 Paste copied Defender or Sentinel text in Formatter and select Format text. Automatic recognizes common detail headings and timestamps. Field / value preserves multiline values below their heading. Timeline groups events by their copied timestamps and combines explicit bracketed process IDs with executable names.
 
@@ -17,7 +19,7 @@ For headerless tables, choose Table rows, then enter the column names in order o
 
 Automatic and Timeline recognize single-line Defender timelines with English month names and AM/PM timestamps. Remove interface icons strips standalone icons and inline event and account markers. Check event boundaries against the original. Copy formatted text copies only the formatted result. Send to sanitizer transfers it to the sanitizer input and asks before replacing existing text. Choose Sanitize afterward. The tools keep independent text in the same tab without browser storage. Truncated source text remains truncated; export from the portal if you need the complete value.
 
-Quick cleanup on the Sanitizer tab previews simpler changes to the original text. New investigation clears both tools.
+Quick cleanup on the Sanitizer tab previews simpler changes to the original text. New investigation clears both tools and all notes, including unsaved work.
 
 ## 1. Start the application
 
@@ -154,5 +156,15 @@ Open **Tools & settings** and select **Run safety tests**. A release should show
 - Automatic splits comma- or semicolon-separated IP lists into individual lines, preserving order and duplicates. Paste the list by itself.
 - For other plain lists, choose **One per line** and a separator. **Custom** accepts a literal string. Quoting does not protect delimiters in this layout.
 - For expanded firewall results beginning with a copied summary and a matching TimeGenerated field, Automatic groups the labelled details and hides verified repeated summary values. Unpaired summary values stay visible. Disable this under **Custom headings & repeated summaries** to inspect both copies.
-- Highlight a field name on its own line and choose **Add heading**. The result refreshes using Field / value details. Edit or remove names under **Custom headings & repeated summaries**. Automatic also uses these names on subsequent logs.
+- Highlight a field name on its own line and choose **Use selection as field name**. The result refreshes using Field / value details. Edit or remove names under **Custom headings & repeated summaries**. Automatic also uses these names on subsequent logs.
 - Headings remain in memory across investigations in this tab. To reuse them after closing the tab, switch to Sanitizer, open Tools & settings and select Save settings. Use Open settings to reload them. This file may include sensitive original values from replacement rules. Keep it private.
+
+## Investigation notes
+
+Keep one case per browser tab. Add the case reference, severity, owner, assessment and next action. Use **Add to notes** on reviewed sanitizer output to capture the whole result or an excerpt selected in the output. Each capture becomes an evidence entry. Separate runs can assign the same token to different originals. Never correlate solely by token number.
+
+Choose an entry type, type a note and press Ctrl+Enter. Timestamps record entry creation in UTC. Include the event time and source in your note. Search entry text or use filters for open tasks, pinned entries, evidence and indicators. Mark tasks and questions done or reopen them. Pin entries for the next analyst.
+
+**Prepare handoff** includes the case summary, open tasks and questions, and pinned entries. Search filters do not affect it. Include remaining activity if needed. **Copy as shown** sends the preview to the clipboard without masking. **Review in sanitizer** replaces sanitizer input after confirmation and runs a new sanitization, which replaces its current restore mapping.
+
+Use **Save encrypted notes** to download a passphrase-protected file, then verify the download. Save after each change. Save settings does not include notes. The notes file contains committed entries and case fields only. Add unfinished drafts first. Use **Open notes** in a fresh tab to resume. Opening replaces notes only. Source logs and keys are separate. No passphrase recovery is possible. Clear notes and New investigation do not erase downloaded files or the clipboard.

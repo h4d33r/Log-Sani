@@ -2,7 +2,7 @@
 
 Log-Sani is a local-only browser tool for sanitizing SOC timelines, logs, ticket notes, and other text before sharing it.
 
-**Current version: v1.2.0-dev.3**
+**Current version: v1.2.0-dev.4**
 
 Custom replacements: edit the Replacement column beside a masked value, then Apply. Save settings exports reusable original-to-replacement rules; keep this file private because it contains original values.
 
@@ -107,3 +107,7 @@ MIT
 ## Developer checks
 
 Run `python tests/workspace.py` with Python Playwright and its Chromium browser installed. Set the CHROMIUM environment variable for a different Chromium executable. These dependencies are only for automated tests. The application still opens directly from disk.
+
+## Investigation notes
+
+Use Add to notes on a reviewed result. Pin findings, track open questions and tasks, and prepare a shift handoff. Notes stay in memory until you explicitly download an encrypted notes file. Save before closing. See USER_MANUAL.md for export and handoff behavior. Run Python Playwright tests in tests/notes.py for the case workflow.

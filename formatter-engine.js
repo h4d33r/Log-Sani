@@ -283,8 +283,8 @@ const LogFormatter = (() => {
     const prefix = lines.slice(match && collapse ? values.length : 0,start);
     if (match && collapse) result.warnings.push(values.length+" repeated summary values hidden. Original input unchanged.");
     if (prefix.length) {
-      result.text = "Unlabelled summary:\n  "+prefix.join("\n  ")+"\n\n"+result.text;
-      result.warnings.push("Unpaired summary values retained without guessing field names.");
+      result.extras = prefix;
+      result.warnings.push("Additional values are shown separately and excluded from copies.");
     }
     return result;
   }
@@ -345,7 +345,7 @@ const LogFormatter = (() => {
       if (names.has(name) || /^Value \d+$/.test(name)) headingRanges.push({start: offset, end: offset + colon + 1});
       offset += line.length + 1;
     }
-    return { text: result.text, warnings: result.warnings, mode, headingRanges };
+    return { text: result.text, warnings: result.warnings, mode, headingRanges, extras: result.extras || [] };
   }
   return Object.freeze({ format });
 })();
