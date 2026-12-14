@@ -493,3 +493,33 @@ body:has(#formatterView:not(.hidden)) :is(#private,#settings), .private .tool-ta
 #sanitizerView :is(.editor,.output,.lines) { height:clamp(265px,calc(100dvh - 445px),900px); }
 .focus #sanitizerView :is(.editor,.output,.lines) { height:calc(100dvh - 280px); }
 @media(max-width:900px) { #formatterView .panes { grid-template-columns:1fr; } }
+
+/* Shared category colors in the results, filter and review table. */
+[data-group="1"] { --tone:#79bcff; }
+[data-group="2"] { --tone:#c6a4ff; }
+[data-group="3"] { --tone:#71ddbc; }
+[data-group="4"] { --tone:#ff909c; }
+[data-group="5"] { --tone:#ffd175; }
+#filter, #filter option, #inspectMatches, #reviewBody tr td:first-child { color:var(--tone,#d5dde8); }
+#filter option { background:#171e28; }
+.category-bar .category[aria-pressed=true], .category-bar .category:focus-visible {
+  border-color:var(--tone); color:var(--tone); outline:1px solid var(--tone);
+  background:color-mix(in srgb,var(--tone) 14%,#101319);
+}
+.category-bar .category[aria-pressed=true]::before { content:"✓"; background:none; width:auto; height:auto; font-weight:700; }
+.category:hover { outline:1px solid var(--tone); }
+#output[data-filter="1"] mark[data-group="1"], #output[data-filter="2"] mark[data-group="2"],
+#output[data-filter="3"] mark[data-group="3"], #output[data-filter="4"] mark[data-group="4"],
+#output[data-filter="5"] mark[data-group="5"] { background:var(--tone); color:#101319; outline:1px solid var(--tone); }
+#inspectMatches { min-height:24px; padding:2px 7px; font-size:12px; }
+#inspect { margin:auto; height:auto; max-height:82dvh; width:min(1120px,96vw); border-radius:12px; }
+#inspect .controls { padding:12px 0; }
+#inspect .review-scroll { max-height:52dvh; }
+.private #inspectMatches { display:none; }
+#sanitizerView .pane-head { align-items:center; min-height:48px; flex-wrap:wrap; }
+#sanitizerView .pane-head #mode { margin-right:auto; }
+#whole { margin-left:auto; min-height:24px; padding:2px 7px; color:var(--accent); }
+#formatReport { color:#ffd175; font-size:13px; margin:9px 0; }
+#formatReport:empty { display:none; }
+#formatterView .formatter-options { padding:8px 0; }
+#formatterView .formatter-mode-help { background:transparent; padding:0; border:0; color:var(--muted); }

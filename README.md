@@ -2,9 +2,15 @@
 
 Log-Sani is a local-only browser tool for sanitizing SOC timelines, logs, ticket notes, and other text before sharing it.
 
-**Current version: v1.2.0-dev.1**
+**Current version: v1.2.0-dev.2**
 
 Custom replacements: edit the Replacement column beside a masked value, then Apply. Save settings exports reusable original-to-replacement rules; keep this file private because it contains original values.
+
+## Paste a log
+
+Open **Formatter**, leave **Automatic** selected and choose **Format text**. The report below the editors identifies the layout and any uncertainties. Review the result, then choose **Send to sanitizer**. Formatter copies contain unmasked values.
+
+Use **Sanitize all** for a complete log or select an excerpt and choose **Sanitize selection** to produce only that excerpt. Check the output before sharing. **Mask all matches** applies the highlighted literal everywhere in the full log.
 
 ## Use it
 
@@ -12,7 +18,7 @@ Custom replacements: edit the Replacement column beside a masked value, then App
 2. Open `index.html` in a modern browser.
 3. Paste text and select **Sanitize**.
 4. Clearly sensitive values are masked automatically. Review uncertain values and choose whether to mask them.
-5. Highlight any exact characters, including part of a word, and select **Mask selection** to mask them everywhere.
+5. Highlight any exact characters, including part of a word, and select **Mask all matches** to mask them everywhere.
 6. Use the removal actions for unwanted text, whitespace, line breaks, namespaces, or symbols.
 7. To restore one masked value, select **Unmask** beside it in the **Masked values** table.
 
@@ -58,7 +64,7 @@ Values that may be investigation evidence are not changed automatically. Public 
 
 An email such as `jakub.kadasi@something.com` is masked completely as one `<EMAIL_n>` token. If `jakub.kadasi` also appears separately in the text, that standalone identity receives its own `<USER_n>` token. A dotted name with no supporting identity context is shown for review instead of being masked automatically.
 
-Click a colored token to find its original value. Amber tokens were selected from the review list. Purple tokens were created with **Mask selection**. Automatic category cards turn green when they contain results.
+Click a category to highlight matches in place. Click it again to clear the filter. Needs review opens uncertain matches without leaving the editors.
 
 Review choices are remembered in the current tab. Running sanitization again automatically reapplies earlier **Mask selected** and **Ignore selected** decisions. Selecting **Clear text & key** or closing the tab resets them.
 

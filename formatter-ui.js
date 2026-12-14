@@ -8,10 +8,12 @@
     const cuts = new Set([0, formatted.length]);
     for (const range of [...headingRanges, ...styles]) { cuts.add(range.start); cuts.add(range.end); }
     const sorted = [...cuts].sort((a, b) => a - b);
+    let heading = 0;
     return sorted.slice(0, -1).map((start, i) => {
       const end = sorted[i + 1];
+      while (heading < headingRanges.length && headingRanges[heading].end <= start) heading++;
       return {text: formatted.slice(start, end),
-        heading: headingRanges.some(r => r.start <= start && r.end >= end),
+        heading: heading < headingRanges.length && headingRanges[heading].start <= start && headingRanges[heading].end >= end,
         bold: styles.some(r => r.type === "bold" && r.start <= start && r.end >= end),
         highlight: styles.some(r => r.type === "highlight" && r.start <= start && r.end >= end)};
     });
@@ -80,7 +82,9 @@
   tabs[1].addEventListener("click", () => show(true));
   const status = text => { get("formatterStatus").textContent = text; };
   const explanations = {
-    auto: "Automatic — tries to recognize field headings or a timestamped timeline. Use this first for mixed Defender/Sentinel details. If headings are inferred, check their pairing in the result.",
+    auto: "Paste a timeline, device report, field list or tab-separated table. Automatic chooses the layout.",
+    device: "Device details keeps empty fields, multiline values and timestamps together. Check unassigned lines before sharing.",
+    table: "Paste a tab-separated table with the column names on the first line.",
     fields: "Field / value details — joins headings to their values, keeping multiline descriptions, commands and JSON together. Use for expanded alert/event details. Known headings and likely CamelCase/snake_case headings are recognized; uncertain text is kept.",
     rows: "Table rows — for copied results containing values but no column titles, such as Entra sign-in lists. Each full timestamp starts a record. Enter headings in copied column order, or leave them empty for Value 1, Value 2, etc. Check the Entra preset against your view.",
     timeline: "Timeline — groups events under their date and time. Explicit [PID] + executable lines become Process entries; commands and detail fields stay underneath. Use for Defender process/activity timelines, not ordinary field/value lists.",
@@ -90,6 +94,7 @@
   explainMode();
   function invalidate() {
     formatted = "";
+    get("formatReport").textContent = "";
     headingRanges = []; styles = []; selectedRange = null;
     get("formatterOutput").textContent = "";
     status("Input or options changed. Select Format text.");
@@ -117,7 +122,9 @@
     headingRanges = result.headingRanges || [];
     styles = []; selectedRange = null;
     render();
-    status("Formatted using " + result.mode + " layout. " + result.warnings.join(" "));
+    const layout = {device:"Device details",table:"Table with headings",timeline:"Timeline",fields:"Field / value",rows:"Table rows",alternating:"Alternating lines"};
+    get("formatReport").textContent = [layout[result.mode], ...result.warnings].join(" · ");
+    status("Formatted locally. Check the result before copying or sending to the sanitizer.");
   });
   get("copyFormattedBtn").addEventListener("click", async () => {
     if (!formatted) { status("Format text first."); return; }

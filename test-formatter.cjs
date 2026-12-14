@@ -44,3 +44,48 @@ assert.ok(fullResult.warnings.some(w=>w.includes('Malformed')));
 for (const range of fullResult.headingRanges) assert.ok(fullResult.text.slice(range.start,range.end).endsWith(':'));
 assert.equal(fullResult.headingRanges.length, 22);
 console.log('Extended Graph alert regression passed, including malformed JSON, every following field, IPv6, arrays and heading ranges.');
+
+const stamp = "Feb 10, 2026 9:15:30.123 PM";
+const inlineCommand = 'Process: [4321] "example.exe" --log "C:\\Test Folder\\a.log" T1559';
+const sample = [
+  " parent.exe created process worker.exe  lab\\analyst parent.exe > worker.exe",
+  "worker.exe opened file  nt authority\\system",
+  " " + inlineCommand + "  LAB\\analyst worker.exe > ::ffff:192.0.2.1:1433  LAB\\analyst",
+  " parent.exe created process worker.exe  lab\\analyst parent.exe > worker.exe",
+  " worker.exe started"
+].map(value => stamp + " " + value).join(" ");
+const flattened = format(sample);
+assert.equal(flattened.mode,"timeline");
+assert.equal(flattened.text.split("\n\n").length,5);
+assert.ok(flattened.text.includes("Account: nt authority\\system"));
+assert.ok(flattened.text.includes(inlineCommand));
+assert.ok(flattened.text.includes("Chain: worker.exe > ::ffff:192.0.2.1:1433"));
+assert.equal(flattened.text.split("Account: LAB\\analyst").length,3);
+assert.ok(flattened.text.endsWith("Event: worker.exe started"));
+assert.ok(!flattened.text.includes(""));
+assert.ok(format(sample,{removeIcons:false}).text.includes(""));
+console.log("Single-line timeline checks passed");
+
+const device = format([
+  "Category","Computers","Discovery sources","DiscoverySource","OS","Sample OS","(Build 123)",
+  "SAM name","- Security operations","Full","IP addresses","Private: 192.0.2.11","Public: 203.0.113.8",
+  "First seen","May 1, 2025 9:39:09 AM","Last seen","Jun 2, 2025 1:39:15 PM",
+  "Resources","- Asset group","Sample","/","https://example.test/print 1/5",
+  "Device AAD id","example-id","Valid user","Invalid","Explanation line","continued.",
+  "Device role","Vendor","- Model","- DLP policy sync details","Last sync","May 1, 2025, 1:34 PM",
+  "Behavior monitoring/BM","nabled","Cloud resource details","esource type"
+].join("\n"));
+assert.equal(device.mode,"device");
+for (const pair of ["Discovery sources: DiscoverySource","OS: Sample OS\n  (Build 123)","SAM name:\nSecurity operations: Full",
+  "IP addresses: Private: 192.0.2.11\n  Public: 203.0.113.8","First seen: May 1, 2025 9:39:09 AM",
+  "Asset group: Sample\nUnassigned: /","Unassigned: https://example.test/print 1/5",
+  "Device AAD id: example-id","Valid user: Invalid\n  Explanation line\n  continued.",
+  "Device role:\nVendor:\nModel:","Behavior monitoring/BM: nabled"]) assert.ok(device.text.includes(pair),pair);
+assert.ok(device.warnings.some(w=>w.includes("damaged")));
+assert.equal(format("Category\\\n&#x20;Laptop\\\n&#x20;Device id\\\n&#x20;ABC\\\n&#x20;Health state\\\n&#x20;Active").text,"Category: Laptop\nDevice id: ABC\nHealth state: Active");
+const tableData = "TimeGenerated [UTC]\tUserPrincipalName\tResultType\n2025-01-01\t\t0\n2025-02-01\tanalyst@example.test\t1";
+assert.equal(format(tableData).mode,"table");
+assert.ok(format(tableData).text.includes("UserPrincipalName: \nResultType: 0"));
+assert.equal(format(tableData+"\npartial").text,tableData+"\npartial");
+assert.equal(format("metadata.event_type\nUSER_LOGIN\nprincipal.hostname\nhost01").text,"metadata.event_type: USER_LOGIN\nprincipal.hostname: host01");
+console.log("Device, clipboard artifact, table and Chronicle checks passed");

@@ -47,17 +47,26 @@
       ["clientDomains"], ["secrets","cookies","connections"]
     ];
     const groupOf = entry => groups.findIndex(g => g.includes(entry.category)) + 1 || 5;
-    const profiles = [
-      [], ["hostnames","identities","deviceAddresses"], ["structuredIDs","cloudResources"],
-      ["identities","structuredIDs"], ["identities","hostnames"],
-      ["deviceAddresses","hostnames"], ["*"], ["structuredIDs","identities","deviceAddresses","cloudResources"]
-    ];
-    const descriptions = [
-      "Review uncertain matches", "Also mask hosts, usernames and MACs", "Also mask IDs and cloud resources",
-      "Also mask usernames and IDs", "Also mask usernames and hosts · review links",
-      "Also mask hosts and MACs · review public IPs", "Mask all suggestions · allowlist still applies",
-      "Review public IPs, hosts, domains and URLs · mask IDs, usernames and MACs"
-    ];
+    let resultRange = null;
+    function selectedRange() {
+      const { selectionStart: start, selectionEnd: end } = ui.input;
+      return start < end ? {start,end} : null;
+    }
+    function updateScope() {
+      const range = selectedRange();
+      $("whole").classList.toggle("hidden",!range);
+      $("runLabel").textContent = range ? "Sanitize selection" : "Sanitize all";
+      ui.inputSize.textContent = range ? (range.end-range.start).toLocaleString()+" selected" :
+        ui.input.value.length.toLocaleString()+" characters";
+      ui.maskSelectionBtn.disabled = working || !range;
+    }
+    $("whole").onclick = () => {
+      ui.input.setSelectionRange(ui.input.selectionEnd,ui.input.selectionEnd);
+      updateScope();
+      ui.input.focus({preventScroll:true});
+    };
+    ui.input.addEventListener("select",updateScope);
+    document.addEventListener("selectionchange",updateScope);
     let mode = "empty";
     const history = [], future = [];
     function refresh() {
@@ -69,6 +78,10 @@
       $("mode").textContent = restored ? "Restored · sensitive originals" :
         mode === "stale" ? "Outdated · sanitize again" : !outputText ? "Output" :
         exposed ? "Originals unmasked" : pending ? "Review required · " + pending : "Sanitized result";
+      if (resultRange && outputText && mode === "fresh") {
+        $("mode").textContent = "Selection only · " + (currentReviewRows.length ? $("mode").textContent : "Nothing masked");
+      }
+      updateScope();
       $("mode").dataset.level = restored || exposed ? "danger" : pending || mode === "stale" ? "warn" : ready ? "ok" : "";
       ui.copyBtn.disabled = ui.downloadBtn.disabled = !ready;
       ui.copyBtn.textContent = restored ? "Copy unavailable" : exposed || pending ? "Review & copy" : "Copy sanitized text";
@@ -78,11 +91,13 @@
     function allowExport() {
       if (working || mode !== "fresh" || !outputText) return false;
       const warnings = [];
+      if (resultRange && !currentReviewRows.length) warnings.push("No values were masked in this selection");
       if (currentSuggestions.length) warnings.push(currentSuggestions.length + " unresolved suggestions");
       if (unmaskOverrides.size) warnings.push("Unmask overrides are active");
       return !warnings.length || confirm(warnings.join(". ") + ". Output may contain sensitive data. Continue?");
     }
     function invalidate() {
+      resultRange = null;
       if (outputText || currentSuggestions.length) {
         currentSuggestions = [];
         mode = "stale";
@@ -194,13 +209,6 @@
       transform(source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[ \t]*\|[ \t]*/g,
         (s,i) => s.trim() === "|" ? (i && source[i-1] !== "\n" ? "\n" : "") + "| " : s));
     };
-    $("policy").textContent = descriptions[0];
-    $("preset").onchange = () => {
-      $("policy").textContent = descriptions[$("preset").selectedIndex];
-      reviewDecisions.clear();
-      unmaskOverrides.clear();
-      invalidate();
-    };
     $("settings").onclick = () => { $("feedback").textContent = ""; $("drawer").showModal(); };
     $("close").onclick = () => $("drawer").close();
     $("newCase").onclick = () => {
@@ -221,7 +229,7 @@
           updateLines();
         } else if (id !== "sync") document.body.classList.toggle(id,on);
         if (id === "private") {
-          $("preset").disabled = $("newCase").disabled = $("focus").disabled = on;
+          $("newCase").disabled = $("focus").disabled = on;
           $(id).textContent = on ? "Show originals" : "Hide originals";
           if (on) {
             document.body.classList.remove("focus");
@@ -337,17 +345,50 @@
         ui.reviewBody.appendChild(tr);
       }
     }
-    $("filter").onchange = filterRows;
-    document.querySelectorAll(".category").forEach((el,i) => {
+    const cards = [...document.querySelectorAll(".category")];
+    const inspect = $("inspect");
+    function inspectPanel(panel, title) {
+      $("inspectTitle").textContent = title;
+      inspect.append(panel);
+      inspect.showModal();
+    }
+    $("dismiss").onclick = () => inspect.close();
+    inspect.onclose = () => {
+      $("reviewHome").after(ui.suggestionsPanel,ui.reviewPanel);
+      cards[4].setAttribute("aria-pressed","false");
+    };
+    function highlightGroup(group, reveal = false) {
+      $("filter").dataset.group = group;
+      cards.forEach((card,i) => card.setAttribute("aria-pressed",String(i < 4 && group === i+1)));
+      ui.output.dataset.filter = group;
+      const first = group && ui.output.querySelector('mark[data-group="'+group+'"]');
+      const name = $("filter").options[group].textContent;
+      $("inspectMatches").classList.toggle("hidden",!first);
+      $("inspectMatches").textContent = "View " + name;
+      $("inspectMatches").dataset.group = group;
+      if (reveal && first) {
+        const bounds = ui.output.getBoundingClientRect();
+        ui.output.scrollTop += first.getBoundingClientRect().top - bounds.top - 40;
+        ui.output.scrollLeft += first.getBoundingClientRect().left - bounds.left - 24;
+      }
+      if (reveal) setStatus(group ? name + (first ? " highlighted in the result." : " · No matches in this result.") : "Showing all categories.");
+    }
+    $("inspectMatches").onclick = () => inspectPanel(ui.reviewPanel,"Masked values");
+    $("filter").onchange = () => { filterRows(); highlightGroup($("filter").selectedIndex,true); };
+    cards.forEach((el,i) => {
       el.tabIndex = 0;
       el.setAttribute("role","button");
       el.title = el.querySelector("small").textContent;
       el.onclick = () => {
         if (working || document.body.classList.contains("private")) return;
-        if (i === 4) return ui.suggestionsPanel.scrollIntoView({block:"center"});
-        $("filter").selectedIndex = $("filter").selectedIndex === i+1 ? 0 : i+1;
-        filterRows();
-        ui.reviewPanel.scrollIntoView({block:"center"});
+        const review = i === 4;
+        $("filter").selectedIndex = review || $("filter").selectedIndex === i+1 ? 0 : i+1;
+        $("filter").onchange();
+        if (review) {
+          if (!currentSuggestions.length) return setStatus("No suggestions waiting for review.");
+          el.setAttribute("aria-pressed","true");
+          inspectPanel(ui.suggestionsPanel,"Needs review");
+        }
       };
       el.onkeydown = e => { if (["Enter"," "].includes(e.key)) { e.preventDefault(); el.click(); } };
     });
@@ -382,7 +423,7 @@
       }
     }
     document.addEventListener("keydown", e => {
-      if (working || $("drawer").open || logDialog.open || $("sanitizerView").classList.contains("hidden")) return;
+      if (working || $("drawer").open || $("inspect").open || logDialog.open || $("sanitizerView").classList.contains("hidden")) return;
       if (document.body.classList.contains("private")) {
         if (e.key === "Escape") $("private").click();
         return;
@@ -550,9 +591,8 @@
         remove.textContent = "Remove replacement";
         remove.addEventListener("click", async () => {
           replacementRules = replacementRules.filter(item => item !== rule);
-          invalidate();
           renderReplacementRules();
-          if (ui.input.value) await sanitize();
+          if (ui.input.value && mode === "fresh") await sanitize();
         });
         row.append(label, remove);
         container.appendChild(row);
@@ -642,6 +682,7 @@
       const total = currentSuggestions.reduce((sum, item) => sum + item.occurrences, 0);
       ui.suggestionsSummary.textContent = currentSuggestions.length + " possible value" + (currentSuggestions.length === 1 ? "" : "s") + ", " + total + " occurrence" + (total === 1 ? "" : "s");
       ui.suggestionsPanel.classList.toggle("hidden", currentSuggestions.length === 0);
+      if (!currentSuggestions.length && inspect.contains(ui.suggestionsPanel)) inspect.close();
       updateIocCount();
       ui.selectAllSuggestionsBtn.textContent = "Select all";
       refresh();
@@ -692,7 +733,7 @@
         if (item.original === value) unmaskOverrides.delete(key);
       }
       manualMasks.set(value, value);
-      await sanitize();
+      await sanitize(null);
     }
 
     async function removeSelectedInputText(removeAll = false) {
@@ -702,7 +743,7 @@
       if (!value) { setStatus("Highlight the exact characters to remove first. Spaces and symbols are supported.", "error"); return; }
       const source = ui.input.value;
       const occurrences = source.split(value).length - 1;
-      const repeat = mode === "fresh";
+      const repeat = mode === "fresh" && !resultRange;
       transform(removeAll ? source.split(value).join("") : source.slice(0, start) + source.slice(end));
       const cursor = removeAll ? Math.min(start, ui.input.value.length) : start;
       ui.input.setSelectionRange(cursor, cursor);
@@ -785,6 +826,8 @@
       ui.outputSize.textContent = outputText.length.toLocaleString() + " characters";
       renderReview(counts);
       filterRows();
+      highlightGroup($("filter").selectedIndex);
+      if (inspect.contains(ui.reviewPanel) && !currentReviewRows.length) inspect.close();
       updateLines();
       updateSearchMatches();
       refresh();
@@ -792,13 +835,12 @@
 
     function updateInputSize() {
       updateLines();
-      ui.inputSize.textContent = ui.input.value.length.toLocaleString() + " characters";
+      updateScope();
     }
 
     function setWorking(value) {
       working = value;
       ui.input.readOnly = value;
-      $("preset").disabled = value;
       for (const field of $("drawer").querySelectorAll("input,textarea,select")) field.disabled = value;
       document.querySelectorAll("button").forEach(button => { button.disabled = value; });
       if (!value) {
@@ -830,15 +872,16 @@
       return chunks;
     }
 
-    async function sanitize() {
+    async function sanitize(range = resultRange) {
       if (working) return;
-      const source = ui.input.value;
+      const source = range ? ui.input.value.slice(range.start,range.end) : ui.input.value;
       if (!source) { setStatus("Paste or load text first.", "error"); return; }
       invalidate();
       let config;
       try { config = configFromUI(); }
       catch (error) { setStatus(error.message, "error"); return; }
       const options = optionsFromUI();
+      resultRange = range;
       const chunks = makeChunks(source);
       state = SanitizerEngine.createState();
       setWorking(true);
@@ -860,9 +903,7 @@
         if (manualMasks.size) sanitizedText = SanitizerEngine.applyManualValues(sanitizedText, Array.from(manualMasks.values()), state);
         sanitizedText = applyReplacementRules(sanitizedText);
         const detectedSuggestions = SanitizerEngine.detectSuggestions(sanitizedText, config).filter(item => !replacementRules.some(rule => rule.replacement.includes(item.value)));
-        const profile = profiles[$("preset").selectedIndex];
-        const automatic = item => profile.includes("*") || profile.includes(item.category);
-        const rememberedMasks = detectedSuggestions.filter(item => automatic(item) || reviewDecisions.get(item.key) === "mask");
+        const rememberedMasks = detectedSuggestions.filter(item => reviewDecisions.get(item.key) === "mask");
         if (rememberedMasks.length) sanitizedText = SanitizerEngine.applySuggestions(sanitizedText, rememberedMasks, state);
         sanitizedText = applyReplacementRules(sanitizedText);
         if (unmaskOverrides.size) sanitizedText = SanitizerEngine.unmaskValues(sanitizedText, state, unmaskOverrides.keys());
@@ -874,8 +915,8 @@
         renderSuggestions();
         const hiddenValues = currentReviewRows.length;
         const suggestionText = currentSuggestions.length ? " " + currentSuggestions.length + " possible value" + (currentSuggestions.length === 1 ? " needs" : "s need") + " review." : " No uncertain values need review.";
-        const rememberedText = rememberedMasks.length ? " " + rememberedMasks.length + " preset or saved review choice" + (rememberedMasks.length === 1 ? " was" : "s were") + " applied." : "";
-        setStatus("Sanitized locally. " + hiddenValues + " unique value" + (hiddenValues === 1 ? " was" : "s were") + " hidden." + rememberedText + suggestionText, "success");
+        const rememberedText = rememberedMasks.length ? " " + rememberedMasks.length + " saved review choice" + (rememberedMasks.length === 1 ? " was" : "s were") + " applied." : "";
+        setStatus((range ? "Selection only. " : "Entire log. ") + hiddenValues + " unique value" + (hiddenValues === 1 ? " was" : "s were") + " hidden." + rememberedText + suggestionText, "success");
       } catch (error) {
         invalidate();
         setStatus("Sanitization failed: " + error.message, "error");
@@ -960,6 +1001,7 @@
     function clearAll() {
       history.length = future.length = 0;
       mode = "empty";
+      resultRange = null;
       ui.input.value = "";
       ui.customRuleName.value = ui.customRuleValue.value = "";
       $("filter").selectedIndex = $("scope").selectedIndex = 0;
@@ -991,7 +1033,10 @@
     });
     ui.searchPreviousBtn.addEventListener("click", () => moveSearch(-1));
     ui.searchNextBtn.addEventListener("click", () => moveSearch(1));
-    ui.sanitizeBtn.addEventListener("click", sanitize);
+    ui.sanitizeBtn.addEventListener("click", () => {
+      $("filter").selectedIndex = 0;
+      sanitize(selectedRange());
+    });
     ui.maskSelectionBtn.addEventListener("click", maskSelectedInputText);
     ui.removeSelectionBtn.addEventListener("click", () => removeSelectedInputText(false));
     ui.removeAllMatchesBtn.addEventListener("click", () => removeSelectedInputText(true));

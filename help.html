@@ -22,6 +22,9 @@
 
   <main class="help-page">
     <section class="help-card">
+      <h2>Format a copied log</h2>
+      <p>Open Formatter, paste the text and choose Format text. Automatic recognizes device details, timelines, field lists and tab-separated tables with headings. Check the detected layout and any warnings below the result. Unassigned lines and damaged characters may need manual review.</p>
+      <p>Choose Send to sanitizer and then Sanitize all before sharing. The formatter alone leaves sensitive values visible.</p>
       <h2>Basic workflow</h2>
       <ol>
         <li>Paste the original log into the left panel.</li>
@@ -34,15 +37,15 @@
 
     <section class="help-card">
       <h2>Workspace controls</h2>
-      <p>Ctrl+Enter sanitizes, Ctrl+M masks a selection, Ctrl+F finds text in either pane and Ctrl+Shift+C requests a copy. Turn Wrap off for line numbers. Drag the divider or use its arrow keys.</p>
-      <p>Standard leaves uncertain matches for review. Other presets mask additional suggested categories as described beside the selector. Changing presets resets review choices and unmask overrides.</p>
+      <p>Ctrl+Enter sanitizes, Ctrl+M masks all matches in the full log, Ctrl+F finds text in either pane and Ctrl+Shift+C requests a copy. Turn Wrap off for line numbers. Drag the divider or use its arrow keys.</p>
+      <p>Sanitize all detects sensitive data automatically and flags uncertain matches for review. Highlight a passage to sanitize and copy only that excerpt. Use full log clears the selection. Mask all matches masks the selected literal everywhere and runs detection on the full log.</p>
       <p>Hide originals conceals the source and tables only. Read the output before screen sharing. Restored results cannot be copied or saved with the sanitized output buttons.</p>
       <p>New investigation clears the current log, history, mappings, decisions and custom replacements. It retains custom masking rules and detection lists. New tab gives you a separate blank workspace.</p>
     </section>
     <section class="help-grid">
       <article class="help-card">
-        <h2>Mask selection</h2>
-        <p>Highlight any exact characters in the original text and select <strong>Mask selection</strong>. The selection may be a complete word, part of a word, a symbol, or whitespace.</p>
+        <h2>Mask all matches</h2>
+        <p>Highlight any exact characters in the original text and select <strong>Mask all matches</strong>. The selection may be a complete word, part of a word, a symbol, or whitespace.</p>
         <p>Every exact occurrence is replaced with the same <code>&lt;MASK_n&gt;</code> token.</p>
       </article>
       <article class="help-card">

@@ -39,13 +39,43 @@ with sync_playwright() as pw:
     p.wait_for_selector("#drawer", state="hidden")
     assert p.text_content("#output") == raw and p.is_disabled("#copyBtn")
     assert "Restored" in p.inner_text("#mode")
-    p.select_option("#preset", label="Strict privacy")
-    assert "8.8.8.8" not in sanitize("IP 8.8.8.8")
-    p.select_option("#preset", label="Network")
+    assert not p.locator("#preset").count()
+    source = "10.1.2.3 outside\n10.2.3.4 inside\nother@example.org"
+    p.fill("#input", source)
+    start = source.index("10.2")
+    p.eval_on_selector("#input","(el, n) => {el.focus(); el.setSelectionRange(n,n+15)}",start)
+    p.wait_for_selector("#runLabel:text('Sanitize selection')")
+    p.click("#sanitizeBtn")
+    p.wait_for_selector("#sanitizeBtn:enabled")
+    assert p.text_content("#output") == "<IP_INTERNAL_1> inside", p.text_content("#output")
+    assert "Selection only" in p.inner_text("#mode")
+    assert p.input_value("#input") == source
+    p.click("#whole")
+    p.press("#input","Control+Enter")
+    p.wait_for_selector("#sanitizeBtn:enabled")
+    assert "outside" in p.text_content("#output")
+    assert "EMAIL" in p.text_content("#output")
+    sanitize("10.1.2.3 jane@example.org password=Example123!")
+    cards = p.locator(".category")
+    y = p.evaluate("window.scrollY")
+    for group in [1,2,4]:
+        cards.nth(group-1).click()
+        assert p.evaluate("window.scrollY") == y
+        assert cards.nth(group-1).get_attribute("aria-pressed") == "true"
+        assert p.locator('.category[aria-pressed="true"]').count() == 1
+        assert p.is_visible("#inspectMatches"), group
+        assert p.eval_on_selector('#output mark[data-group="'+str(group)+'"]','el=>getComputedStyle(el).backgroundColor') == p.eval_on_selector('#filter option[data-group="'+str(group)+'"]','el=>getComputedStyle(el).color')
+    p.click("#inspectMatches")
+    assert p.is_visible("#inspect") and p.locator("#reviewBody tr").count() == 1
+    p.click("#dismiss")
+    cards.nth(3).click()
+    assert p.locator('.category[aria-pressed="true"]').count() == 0
     assert "8.8.8.8" in sanitize("host WS-123 IP 8.8.8.8")
-    assert "WS-123" not in p.text_content("#output")
+    assert "WS-123" in p.text_content("#output")
     p.click("#copyBtn")
     assert prompts and "unresolved" in prompts[-1]
+    cards.nth(4).click()
+    assert p.is_visible("#inspect")
     p.click("#selectAllSuggestionsBtn")
     p.click("#maskSuggestionsBtn")
     assert "8.8.8.8" not in p.text_content("#output")
@@ -97,6 +127,10 @@ with sync_playwright() as pw:
         assert p.input_value("#input") == expected and p.is_disabled("#copyBtn")
     p.click("#formatterTab")
     assert not p.is_visible("#input")
+    p.fill("#formatterInput", "May 10, 2026 1:12:34.120 PM  app.exe started  lab\\user app.exe > child.exe May 10, 2026 1:12:34.120 PM  event two")
+    p.click("#formatBtn")
+    assert p.text_content("#formatterOutput").count("Time: ") == 2
+    assert "Chain: app.exe > child.exe" in p.text_content("#formatterOutput")
     p.fill("#formatterInput", "DeviceName\nserver.example\nseverity\nMedium")
     p.click("#formatBtn")
     assert "DeviceName: server.example" in p.text_content("#formatterOutput")
@@ -106,6 +140,21 @@ with sync_playwright() as pw:
     assert "DeviceName: server.example" in p.input_value("#input") and p.is_disabled("#copyBtn")
     p.click("#newCase")
     assert not p.input_value("#formatterInput")
+    p.click("#formatterTab")
+    p.fill("#formatterInput", "Category\nMobile\nHealth state\nActive\nFirst seen\nJan 2, 2025 9:15:00 AM\nDevice role\nVendor\nModel\nIP addresses\nPrivate: 10.1.2.3")
+    p.click("#formatBtn")
+    assert "Device details" in p.inner_text("#formatReport")
+    assert "Device role:\nVendor:\nModel:" in p.text_content("#formatterOutput")
+    p.click("#sendFormattedBtn")
+    p.click("#sanitizeBtn")
+    p.wait_for_selector("#sanitizeBtn:enabled")
+    assert "<IP_INTERNAL_1>" in p.text_content("#output")
+    assert "10.1.2.3" not in p.text_content("#output")
+    p.click("#formatterTab")
+    p.fill("#formatterInput","TimeGenerated\tIPAddress\n2025-01-02\t192.0.2.1")
+    p.click("#formatBtn")
+    assert "Table with headings" in p.inner_text("#formatReport")
+    p.click("#sanitizerTab")
     for width in [1366,1024,768,390]:
         p.set_viewport_size({"width":width,"height":768})
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"), width

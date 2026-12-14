@@ -2,13 +2,20 @@
 
 ## Formatter tab
 
+Start with **Automatic** and choose **Format text**. Read the detected layout and warnings below the editors. Formatting keeps the result unmasked. Choose **Send to sanitizer** and review the sanitized result before sharing.
+
+- **Device details** groups known headings with their values, keeps empty fields blank, and marks loose lines as Unassigned. Check for damaged text, copied page URLs and unknown fields. Layout detection is heuristic.
+- **Table with headings** formats tab-separated rows. Automatic looks for familiar column names. Quoted cells or uneven column counts leave the table intact for manual review.
+- **Timeline** supports flattened English month-name timestamps with AM/PM and separates recognizable account and chain markers. Repeated events stay in the original order. Check timestamp-like text inside commands.
+- **Field / value details** also recognizes common Chronicle dotted fields. Review uncertain pairings against the left pane.
+
 Result appearance: select text in the result, then choose Bold or Highlight. Clear selected styling removes manual styles from that selection. Use Headings to choose blue, green, amber or plain field titles. Reset appearance removes manual styles and restores blue titles. Copy with styling supplies rich text plus plain text; Copy plain text and Send to sanitizer transfer only text. Rich copy requires clipboard support and permission in your browser. Appearance is held in memory only, is cleared on reformatting, and is not saved with sanitizer settings.
 
 Paste copied Defender or Sentinel text in Formatter and select Format text. Automatic recognizes common detail headings and timestamps. Field / value preserves multiline values below their heading. Timeline groups events by their copied timestamps and combines explicit bracketed process IDs with executable names.
 
 For headerless tables, choose Table rows, then enter the column names in order or select the editable 11-column Entra sample preset. Records are separated by full timestamps. Without headings, values are numbered; field names are never guessed. Review warnings about mismatched rows. Alternating lines is available only for strictly alternating one-line keys and values. Blank lines are meaningful in this mode.
 
-Remove icon-only lines strips copied UI glyphs such as ``; inline symbols remain. Copy formatted text copies only the formatted result. Send to sanitizer transfers it to the sanitizer input and asks before replacing existing text. Choose Sanitize afterward. The tools keep independent text in the same tab without browser storage. Truncated source text remains truncated; export from the portal if you need the complete value.
+Automatic and Timeline recognize single-line Defender timelines with English month names and AM/PM timestamps. Remove interface icons strips standalone icons and inline event and account markers. Check event boundaries against the original. Copy formatted text copies only the formatted result. Send to sanitizer transfers it to the sanitizer input and asks before replacing existing text. Choose Sanitize afterward. The tools keep independent text in the same tab without browser storage. Truncated source text remains truncated; export from the portal if you need the complete value.
 
 Quick cleanup on the Sanitizer tab previews simpler changes to the original text. New investigation clears both tools.
 
@@ -54,7 +61,7 @@ Token colors indicate the category. Click a token to find its original text.
 ## 4. Mask any word or phrase
 
 1. Highlight the exact characters in the left input panel. You may select part of a word, punctuation, or whitespace.
-2. Select **Mask selection**.
+2. Select **Mask all matches**.
 
 The selected characters are replaced everywhere as `<MASK_n>`. Matching is case-sensitive and does not require a complete word.
 
@@ -118,7 +125,7 @@ Open **Tools & settings** and select **Run safety tests**. A release should show
 
 - If the page has no design or buttons do not work, extract the whole ZIP again and keep the files together.
 - If copying is blocked, use **Save sanitized text** or allow clipboard access for the local page.
-- If a value is missed, highlight it and use **Mask selection**, or add a carefully tested custom rule.
+- If a value is missed, highlight it and use **Mask all matches**, or add a carefully tested custom rule.
 - If legitimate evidence is masked, use **Unmask** for that row.
 - If the tab becomes slow, reduce the input size and remove complex custom regular expressions.
 
@@ -132,9 +139,9 @@ Open **Tools & settings** and select **Run safety tests**. A release should show
 
 ## Workspace controls in the development build
 
-- **Standard** uses the original automatic masks. Additional presets apply the suggested categories described beside the selector. These are review policies, not vendor-specific log parsers. Strict privacy attempts to mask all suggestions. Allowlists still apply. Review the result before sharing. Switching presets resets unmask and review decisions.
+- Sanitize all detects sensitive data automatically and flags uncertain matches for review. Highlight a passage to sanitize and copy only that excerpt. Use full log clears the selection. Mask all matches masks the selected literal everywhere and runs detection on the full log.
 - **New tab** opens a blank isolated investigation. **New investigation** clears the current log, undo history, mappings, decisions, and replacement rules. Detection lists and custom masking rules remain. **Clear text & key** retains replacement rules as well.
-- Use Ctrl+Enter to sanitize, Ctrl+M to mask a selection, Ctrl+F to find text and Ctrl+Shift+C to request a copy. The browser may reserve shortcuts. Escape exits focus or hidden-originals mode.
+- Use Ctrl+Enter to sanitize, Ctrl+M to mask all matches in the full log, Ctrl+F to find text and Ctrl+Shift+C to request a copy. The browser may reserve shortcuts. Escape exits focus or hidden-originals mode.
 - Turn Wrap off for line numbers up to 50,000 lines. Sync scroll links relative vertical positions. Drag the divider, double-click to reset it, or use its arrow keys.
 - Clicking a token highlights matching output tokens and selects the first matching input occurrence. Use Next to inspect others. Category counters filter masked values. Copy all originals includes every page and category.
 - Undo and Redo cover recent removal and formatting operations within a 12-step, four-million-character limit per stack. Editing the input directly clears these stacks. Use normal browser undo for typing.

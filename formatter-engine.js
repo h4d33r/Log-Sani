@@ -6,6 +6,7 @@ const LogFormatter = (() => {
     "TimeGenerated|_ResourceId|Activity|Channel|Correlation|description|DeviceName|DeviceId|parent_process|FirstSeen [UTC]|LastSeen [UTC]|ExecCount|source_cmd_line|ParentCommandLine|source_user_list|SuspParentAny|SuspContentAny|HighConfidence|source_host|device_id|source_user|ruleset|mitre_tactic|mitre_technique|use_case|signature|severity|priority|Sid|Log on id|Aad user object id|Aad user UPN|Name|Job Title|Department|Email|Command line|Process id|Execution details|Image file path|Image file SHA1|Image file creation time|Image file last modification time|IsRemote|Remote session initiator device name|Mitre techniques|Signer|Issuer|VirusTotal detection ratio|PE metadata|User|Data description|Operation type|Plain text data size|AccountName|AccountDomain|ActionType|Timestamp|RemoteIP|RemotePort|LocalIP|LocalPort|FileName|FolderPath|ProcessCommandLine|InitiatingProcessCommandLine|AdditionalFields|Entities|ExtendedProperties|AlertName|AlertSeverity|Status|ResultType|ResultDescription|IPAddress|UserPrincipalName|AppDisplayName|ConditionalAccessStatus|AuthenticationRequirement"
   ).split("|").map(value => value.toLowerCase()));
   for (const name of ["DetectionTime", "AppId", "AppName", "ThreatScore", "AlertTitle", "AlertDescription", "AlertDetails", "IsPoisonedBaseline", "BaselineDrift", "IsCumulativeExtraction", "IsPersistentRecon", "CumulativeHighRiskRequests", "HighRiskDays", "TotalRequests", "ReconCategories", "HighRiskRequests", "LongTermAnomalyRatio", "IsNewIdentity", "CategoriesAccessed", "graphApiEndpoints", "IPs", "UserAgents"]) labels.add(name.toLowerCase());
+  for (const name of ["TimeGenerated [UTC]","metadata.event_timestamp","metadata.event_type","metadata.product_name","principal.hostname","target.hostname","principal.ip","target.ip","target.port","UserPrincipalName","ResultType","ResultDescription","AppDisplayName","ClientAppUsed","ResourceDisplayName","LocationDetails","AuthenticationDetails","ConditionalAccessStatus"]) labels.add(name.toLowerCase());
   const fullTime = /^(?:[A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}\s+\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\s*(?:AM|PM)?|\d{1,2}\.\s*\d{1,2}\.\s*\d{4}\s+\d{1,2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)$/i;
   const dateOnly = /^\d{1,2}\/\d{1,2}\/\d{4}$/;
   const timeOnly = /^\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\s*(?:AM|PM)?$/i;
@@ -132,6 +133,115 @@ const LogFormatter = (() => {
     };
   }
 
+  // Defender may put a whole timeline on one clipboard line. Preserve source order,
+  // including identical timestamps, repeated accounts and truncated events.
+  function inlineTimeline(lines, removeIcons) {
+    const stamp = /(?:^|(?<=\s))(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}, \d{4} \d{1,2}:\d{2}:\d{2}(?:\.\d+)? (?:AM|PM)(?=\s|$)/gi;
+    const blocks = [];
+    let removed = 0;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      const times = Array.from(line.matchAll(stamp));
+      if (!times.length || times[0].index || fullTime.test(line)) return null;
+      if (times.length === 1 && !/[\uE000-\uF8FF]/.test(line)) return null;
+      times.forEach((time,i) => {
+        const parts = ["Time: " + time[0]];
+        const body = line.slice(time.index + time[0].length, times[i+1]?.index).trim();
+        const sections = body.split(/(?:^|\s+)\uE77B(?=\s|$)/);
+        let event = sections.shift();
+        if (removeIcons) event = event.replace(/^[\uE000-\uF8FF](?:\s+|$)/, () => { removed++; return ""; });
+        if (event) parts.push("Event: " + event);
+        for (const section of sections) {
+          const value = section.trim();
+          const account = value.match(/^((?:nt authority|nt service|[^\s\\]+)\\\S+|\S+@\S+)(?:\s+(.+))?$/i);
+          const icon = removeIcons ? "" : "\uE77B ";
+          if (removeIcons) removed++;
+          if (!account) { parts.push("Details: " + icon + value); continue; }
+          parts.push("Account: " + icon + account[1]);
+          if (account[2]) parts.push((account[2].includes(" > ") ? "Chain: " : "Details: ") + account[2]);
+        }
+        blocks.push(parts.join("\n"));
+      });
+    }
+    if (!blocks.length) return null;
+    const warnings = [blocks.length + " events in pasted order. Check timestamp boundaries before sharing."];
+    if (removed) warnings.push(removed + " interface icons removed.");
+    return {text: blocks.join("\n\n"), warnings};
+  }
+
+  // Device pages have section labels, optional values and timestamps embedded as data.
+  // Keep this vocabulary local so common words cannot change ordinary log parsing.
+  const deviceLabels = new Set((
+    "Category|Type|Subtype|Discovery sources|Domain|OS|OS version|SAM name|Security operations|Health state|Data sensitivity|IP addresses|MAC address|First seen|Last seen|Resources|Asset group|Device AAD id|Device id|Device name|Entra device ID|Microsoft Entra device ID|Defender engine version|Defender Mocamp version|Sense client version|Endpoint DLP status|Valid user|Advanced classifation bandwidth usage exceeded|Advanced classification bandwidth usage exceeded|Device role|Vendor|Model|DLP policy sync details|Last sync|Configuration status|Confuration status|Email|Real time protection/RTP|Real-time protection/RTP|Behavior monitoring/BM|Cloud resource details|Resource type|Device group|Risk level|Exposure level|Onboarding status|Sensor health state|Managed by|Tags|Logged on users|Machine group|OS build|Device value|Device type|Antivirus status|Public IP|Private IP|Serial number|Manufacturer"
+  ).toLowerCase().split("|"));
+  const sections = new Set(["resources","dlp policy sync details","cloud resource details"]);
+  function deviceReport(lines, forced) {
+    const markdown = lines.filter(l => /\\\s*$/.test(l)).length >= 3 && lines.some(l => /^\s*(?:&#x20;|- )/i.test(l));
+    const clean = lines.map(raw => {
+      let line = raw.trim().replace(/^(?:&#x20;\s*)+/i,"");
+      if (markdown) line = line.replace(/\\$/,"").trimEnd();
+      const label = line.replace(/^[-•*]\s+/,"").replace(/:$/,"").trim();
+      return deviceLabels.has(label.toLowerCase()) ? label : line;
+    });
+    const keys = new Set(clean.map(s=>s.toLowerCase()).filter(s=>deviceLabels.has(s)));
+    const anchors = ["device aad id","device id","security operations","endpoint dlp status","sam name","asset group","health state","sensor health state","mac address","last seen","first seen","dlp policy sync details"];
+    if (!forced && (keys.size < 3 || !anchors.some(k=>keys.has(k)))) return null;
+    const output = [], warnings = [], headings = new Set();
+    let key = "", values = [], missing = 0, damaged = 0, loose = 0, pages = 0;
+    function flush() {
+      if (!key) return;
+      headings.add(key);
+      if (!values.length) missing++;
+      output.push(key + ":" + (values.length ? " " + values.join("\n  ") : ""));
+      key = "";
+      values = [];
+    }
+    for (const line of clean) {
+      if (!line) continue;
+      const name = line.toLowerCase();
+      if (/[\uE000-\uF8FF]/.test(line)) damaged++;
+      if (deviceLabels.has(name)) {
+        flush();
+        if (sections.has(name)) {
+          headings.add(line);
+          output.push("",line+":");
+        } else key = line;
+        continue;
+      }
+      // Never assign copied print headers, page URLs or action links to a field.
+      if (/^(?:\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}|\[?https?:\/\/.*\s+\d+\/\d+$|See IP addresses info$|View all policies on this device$|\/$)/i.test(line)) {
+        flush();
+        pages++;
+      }
+      if (key) values.push(line);
+      else {
+        headings.add("Unassigned");
+        output.push("Unassigned: " + line);
+        loose++;
+      }
+    }
+    flush();
+    if (missing) warnings.push(missing + " empty fields left blank.");
+    if (loose) warnings.push(loose + " unassigned lines retained" + (pages ? ", including possible page or interface text." : "."));
+    if (damaged) warnings.push(damaged + " lines contain possible damaged characters. Check the original.");
+    if (!keys.size) warnings.push("No device headings recognized. Try another layout.");
+    return {text:output.join("\n").trim(),warnings,headings};
+  }
+
+  function tableReport(lines,forced) {
+    const columns = lines[0]?.split("\t").map(c=>c.trim()) || [];
+    const known = columns.some(c=>isKey(c) || deviceLabels.has(c.toLowerCase()) ||
+      /^(TimeGenerated(?: \[UTC\])?|UserPrincipalName|ResultType|IPAddress|metadata\.event_timestamp|principal\.hostname)$/i.test(c));
+    if (columns.length < 2 || !columns.every(Boolean) || lines.length < 2 || (!known && !forced)) return null;
+    const records = lines.slice(1).filter(line=>line.length).map(line=>line.split("\t"));
+    if (!records.length || records.some(row=>row.length !== columns.length) || lines.some(l=>/(?:^|\t)"/.test(l))) {
+      return {text:lines.join("\n"),warnings:["Quoted cells or inconsistent columns. Original rows retained for review."]};
+    }
+    const text = records.map((row,i)=>"Record "+(i+1)+"\n"+columns.map((c,j)=>c+": "+row[j]).join("\n")).join("\n\n");
+    return {text,headings:new Set(columns),warnings:[records.length+" records · "+columns.length+" columns."]};
+  }
+
   function format(source, options = {}) {
     let lines = String(source).replace(/\r\n?/g, "\n").split("\n");
     let removed = 0;
@@ -139,19 +249,28 @@ const LogFormatter = (() => {
       if (/^[\s\uE000-\uF8FF]+$/.test(line) && /[\uE000-\uF8FF]/.test(line)) { removed++; return false; }
       return true;
     });
-    while (lines.length && !lines[0].trim()) lines.shift();
+    const first = lines.findIndex(line => line.trim());
+    lines = first < 0 ? [] : lines.slice(first);
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
     const columns = String(options.columns || "").split("\n").map(item => item.trim()).filter(Boolean);
     let mode = options.mode || "auto";
+    const table = (mode === "auto" || mode === "table") && tableReport(lines,mode === "table");
+    const device = !table && (mode === "auto" || mode === "device") && deviceReport(lines,mode === "device");
+    if (table) mode = "table";
+    if (device) mode = "device";
+    const flat = (mode === "auto" || mode === "timeline") && inlineTimeline(lines, options.removeIcons !== false);
+    if (flat) mode = "timeline";
     if (mode === "auto") {
       const nonblank = lines.filter(line => line.trim());
-      if (nonblank.some(line => dateOnly.test(line.trim()) || timeOnly.test(line.trim()))) mode = "timeline";
+      if (nonblank.some((line,i) => (dateOnly.test(line.trim()) || timeOnly.test(line.trim())) && !(i && isKey(nonblank[i-1])))) mode = "timeline";
       else if (nonblank.length && fullTime.test(nonblank[0].trim())) mode = "timeline";
       else mode = "fields";
     }
     let result;
-    if (mode === "rows") result = rows(lines, columns);
-    else if (mode === "timeline") result = timeline(lines);
+    if (mode === "table") result = table || {text:lines.join("\n"),warnings:["Expected a tab-separated header and rows. Original text retained."]};
+    else if (device) result = device;
+    else if (mode === "rows") result = rows(lines, columns);
+    else if (mode === "timeline") result = flat || timeline(lines);
     else result = fields(lines, mode === "alternating");
     if (removed) result.warnings.unshift(removed + " icon-only line(s) removed. Inline symbols and all values were preserved.");
     if (lines.some(line => /^(?:\s*[\[{])/.test(line) && !/[\]}]\s*$/.test(line))) result.warnings.push("Some JSON-like text may be multiline or incomplete. It was kept as pasted; missing content cannot be recovered.");
@@ -161,9 +280,9 @@ const LogFormatter = (() => {
       try { JSON.parse(value); return false; } catch (_) { return true; }
     });
     if (malformed) result.warnings.push("Malformed JSON-like text was preserved, not repaired. Field detection continues after it.");
-    const names = new Set([...headingIndexes(lines).keys].map(i => lines[i].trim()));
+    const names = result.headings || new Set([...headingIndexes(lines).keys].map(i => lines[i].trim()));
     for (const name of columns) names.add(name);
-    for (const name of ["Time", "Date", "Process"]) names.add(name);
+    for (const name of ["Time", "Date", "Process", "Event", "Account", "Chain", "Details"]) names.add(name);
     const headingRanges = [];
     let offset = 0;
     for (const line of result.text.split("\n")) {
@@ -172,7 +291,7 @@ const LogFormatter = (() => {
       if (names.has(name) || /^Value \d+$/.test(name)) headingRanges.push({start: offset, end: offset + colon + 1});
       offset += line.length + 1;
     }
-    return { ...result, mode, headingRanges };
+    return { text: result.text, warnings: result.warnings, mode, headingRanges };
   }
   return Object.freeze({ format });
 })();
