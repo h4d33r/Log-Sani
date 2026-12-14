@@ -23,6 +23,9 @@ with sync_playwright() as pw:
     results = p.evaluate("SanitizerEngine.runTests()")
     assert results and all(r["pass"] for r in results)
     print(len(results), "engine checks passed")
+    long_line = "x"*63995+" 10.1.2.3"
+    assert sanitize(long_line).endswith(" <IP_INTERNAL_1>")
+    assert sanitize("<IP_INTERNAL_1> 10.1.2.3") == "<IP_INTERNAL_1> <IP_INTERNAL_2>"
     raw = "10.1.2.3 jane.doe@example.org"
     masked = sanitize(raw)
     assert "10.1.2.3" not in masked and "jane" not in masked and masked
@@ -34,6 +37,7 @@ with sync_playwright() as pw:
     p.fill("#input", masked)
     assert p.is_disabled("#copyBtn") and not p.text_content("#output")
     p.click("#settings")
+    p.click("#fileTools summary")
     assert p.is_disabled("#downloadBtn")
     p.click("#restoreBtn")
     p.wait_for_selector("#drawer", state="hidden")

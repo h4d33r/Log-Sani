@@ -218,6 +218,11 @@
     $("textSize").oninput = resizeText;
     $("defaultSize").onclick = () => { $("textSize").value = 14; resizeText(); };
     $("settings").onclick = () => { $("feedback").textContent = ""; $("drawer").showModal(); };
+    $("drawer").addEventListener("click", event => {
+      if (event.target !== $("drawer")) return;
+      const rect = $("drawer").getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) $("drawer").close();
+    });
     $("close").onclick = () => $("drawer").close();
     $("newCase").onclick = () => {
       if (!confirm("Clear investigation notes (including unsaved work), logs, keys, review decisions and custom replacements? Detection lists and custom masking rules will stay.")) return;
@@ -881,13 +886,16 @@
 
     function makeChunks(text, targetSize = 64000) {
       if (!text) return [""];
+      // Preserve whole multi-line secrets and user-defined cross-line matches.
+      if (text.includes("-----BEGIN ") || customRules.length || replacementRules.length) return [text];
       const chunks = [];
       let start = 0;
       while (start < text.length) {
         let end = Math.min(start + targetSize, text.length);
         if (end < text.length) {
           const newline = text.lastIndexOf("\n", end);
-          if (newline > start + Math.floor(targetSize * .5)) end = newline + 1;
+          const boundary = newline >= start ? newline : text.indexOf("\n",end);
+          end = boundary < 0 ? text.length : boundary+1;
         }
         chunks.push(text.slice(start, end));
         start = end;
@@ -907,6 +915,7 @@
       resultRange = range;
       const chunks = makeChunks(source);
       state = SanitizerEngine.createState();
+      SanitizerEngine.reserveTokens(source,state);
       setWorking(true);
       setStatus("Discovering identities…");
       try {

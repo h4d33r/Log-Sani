@@ -107,3 +107,10 @@ assert.ok(format(preview+expandedText,{collapse:false}).extras.includes("50000")
 assert.ok(format(preview.replace("50000","51234")+expandedText).extras.includes("51234"));
 assert.equal(format("Custom field\nA\nSite zone\nB",{headings:"Custom field\nSite zone"}).text,"Custom field: A\nSite zone: B");
 console.log("List, repeated summary, firewall and custom heading tests passed");
+const unrelated = stamp+"\nIndependent event\nTimeGenerated\n"+stamp+"\nAction\nStarted\nProtocol\nUDP";
+assert.ok(format(unrelated).text.includes("Independent event"));
+assert.equal(format("Key\n",{mode:"alternating"}).text,"Key: ");
+assert.equal(format("Key\n\nOther\nitem",{mode:"alternating"}).text,"Key: \nOther: item");
+const ambiguous = "TimeGenerated\tIPAddress\tIPAddress\nT1\t192.0.2.1\t192.0.2.2";
+assert.equal(format(ambiguous).text,ambiguous);
+console.log("Timestamp, positional values and duplicate heading checks passed");

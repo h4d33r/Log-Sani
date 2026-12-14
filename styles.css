@@ -543,7 +543,6 @@ textarea.editor,pre.output,.lines,#logPreview,#sampleText,#extraValues,#notesVie
 #extras { margin:8px 0; }
 #extras summary { color:#ffd175; padding:8px 12px; }
 body:has(#sanitizerView.hidden) #drawer > :is(.custom-rules-panel,details,#feedback) { display:none; }
-body:has(#sanitizerView.hidden) #drawer { margin:auto; height:auto; width:min(660px,96vw); border-radius:12px; }
 #formatterOutput .formatted-bold { font-weight:900; text-shadow:0.35px 0 currentColor; }
 #formatterOutput .formatted-heading:not(.formatted-bold) { font-weight:500; }
 #formatterInput::selection { background:#17628a; }
@@ -582,3 +581,32 @@ body:has(#sanitizerView.hidden) #drawer { margin:auto; height:auto; width:min(66
 #lockBox label { margin:10px 0; }
 #lockError { color:#ff959c; }
 @media(max-width:850px) { .caseGrid { grid-template-columns:minmax(0,1fr); } }
+
+/* Compact settings and activity selection */
+#drawer { position:fixed; inset:12px 12px auto auto; margin:0; width:min(440px,calc(100vw - 24px)); height:auto; max-height:calc(100dvh - 24px); border-radius:14px; padding:0 16px 16px; }
+#drawer::backdrop { background:#03081055; }
+#drawer .controls h2 { font-size:17px; }
+#drawer :is(.advanced-grid,.rules-grid,.custom-rule-form) { grid-template-columns:minmax(0,1fr); }
+#drawer .section-head { flex-wrap:wrap; }
+#drawer :is(.rules,.custom-rules-panel,.field,.custom-rule-form input) { min-width:0; max-width:100%; }
+#drawer .advanced-item { padding:8px; }
+#drawer details { margin-top:10px; }
+#drawer summary { padding:10px; }
+#drawer #sampleText { margin:6px 0; overflow-wrap:anywhere; }
+#drawer #appearance { padding:2px 0 8px; }
+#drawer #appearance h3 { font-size:14px; }
+#notesView :is(.entryBar,.selectionBar label), .selectionBar,#batch { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#notesView .entryBar { cursor:pointer; padding:3px 0; }
+.entryBar small { color:#b0bacb; font-size:12px; }
+.entryBar span { color:var(--accent); }
+.entryBar em { color:#ff989d; font-style:normal; }
+.selectionBar { position:sticky; top:0; z-index:2; justify-content:space-between; min-height:46px; padding:7px 10px; margin-bottom:9px; border:1px solid var(--border); background:#151b24; border-radius:8px; }
+#batch button { padding:4px 9px; min-height:28px; }
+#entries article:has(input:checked) { border-color:#ffac70; background:#262125; }
+#assignment { margin:0; }
+#assignment summary { padding:7px 10px; color:var(--muted); font-size:13px; }
+#assignment .caseRow { padding:8px; }
+#notesView #bulkBox { max-width:min(440px,96vw); }
+#batchForm { display:grid; gap:12px; }
+#batchForm :is(h2,p) { margin:0; }
+#notesView .caseSearch { gap:6px; }

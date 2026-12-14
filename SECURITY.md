@@ -39,3 +39,5 @@ The release contains no detected network call, dynamic code execution, inline ev
 ## Investigation notes
 
 No automatic persistence. Explicit notes export uses Web Crypto AES-256-GCM with a random 12-byte IV and PBKDF2-HMAC-SHA-256 (600,000 iterations, random 16-byte salt). File contents are limited to 8 MiB before encryption. Use a strong unique passphrase. Losing it prevents recovery. Browser support is required and there is no plaintext fallback for file export. Encryption does not protect visible notes, clipboard content, screenshots, browser extensions or a compromised endpoint. Manually entered notes and copied handoffs can contain originals. Review before sharing. No automatic transfer to a ticketing system occurs.
+
+Review limits: automatic masking uses patterns and field names. Check pasted output, especially malformed data, short selections missing a field label, unfamiliar formats and multi-line content. Explicit credential fields may mask hex strings that would be retained in hash fields. Keep originals separately if exact case or byte-for-byte reconstruction matters. Very long lines and cross-line rules can increase processing time.

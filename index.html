@@ -60,14 +60,31 @@
             <div class="caseBar"><h3 id="entryTitle">Add an entry</h3>
               <select id="entryType" aria-label="Entry type"><option>Finding</option><option>Evidence</option><option>Indicator</option><option>Action taken</option><option>Task</option><option>Question</option></select>
             </div>
+            <details id="assignment"><summary>Owner and due date</summary>
+              <div class="caseRow"><label>Owner<input id="entryOwner" maxlength="120"></label><label>Due (UTC)<input type="datetime-local" id="entryDue"></label></div>
+            </details>
             <textarea id="entryText" rows="4" aria-label="Entry text" placeholder="Record what you found, the source and any relevant event time. Ctrl + Enter to add."></textarea>
             <div class="caseBar"><label class="pinCheck"><input id="entryPin" type="checkbox"> Pin for handoff</label>
               <button id="cancelEntry" class="hidden">Cancel edit</button><button id="addEntry" class="primary">Add entry</button></div>
           </div>
           <div class="caseBar caseSearch"><h3>Activity</h3><span id="tally"></span>
             <input id="findEntry" type="search" aria-label="Search activity" placeholder="Search notes">
-            <select id="entryFilter" aria-label="Filter activity"><option>All entries</option><option>Pinned</option><option>Open tasks</option><option>Indicators</option><option>Evidence</option></select>
+            <select id="entryFilter" aria-label="Filter activity"><option>All entries</option><option>Pinned</option><option>Open tasks</option><option>Indicators</option><option>Evidence</option><option>Overdue</option></select>
+            <select id="entryOrder" aria-label="Order activity"><option value="pinned">Pinned first</option><option value="new">Newest first</option><option value="old">Oldest first</option><option value="due">Due first</option></select>
           </div>
+          <div class="selectionBar">
+            <label><input id="checkAll" type="checkbox"> <span id="selectedCount">Select visible</span></label>
+            <div class="hidden" id="batch">
+              <button id="pinRows">Pin</button><button id="editRows">Edit</button><button id="doneRows">Mark done</button><button id="deleteRows" class="danger">Delete</button>
+            </div>
+          </div>
+          <dialog id="bulkBox" aria-labelledby="bulkTitle"><form id="batchForm">
+            <h2 id="bulkTitle">Edit entries</h2><p>Blank fields stay unchanged. Each entry keeps its text.</p>
+            <label>Type<select id="batchType"><option value="">Keep current type</option></select></label>
+            <label>Owner<input id="batchOwner" maxlength="120"></label>
+            <label>Due (UTC)<input id="batchDue" type="datetime-local"></label>
+            <div class="caseBar"><button type="button" id="cancelBatch">Cancel</button><button class="primary" id="applyBatch">Apply changes</button></div>
+          </form></dialog>
           <div id="entries"></div>
         </div>
       </div>
@@ -244,6 +261,7 @@
         <label><input id="richTools" type="checkbox"> Show rich-text tools in Formatter</label>
       </section>
       <p id="feedback" role="status"></p>
+    <details id="customPanel"><summary>Custom masking rules</summary>
     <section class="custom-rules-panel" aria-labelledby="customRulesTitle">
       <div class="section-head">
         <div><h2 id="customRulesTitle">Custom masking rules</h2><p>Always mask organization-specific text or patterns.</p></div>
@@ -286,8 +304,9 @@
       </div>
     </section>
 
-    <details open>
-      <summary>Optional tools and settings</summary>
+    </details>
+    <details id="fileTools">
+      <summary>Files, restore keys and detection settings</summary>
       <div class="rules">
         <div class="advanced-grid">
           <div class="advanced-item"><button type="button" id="loadFileBtn">Open a local log file</button><p>Reads a TXT, LOG, JSON, CSV or Markdown file from your computer.</p></div>

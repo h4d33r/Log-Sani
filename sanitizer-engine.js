@@ -103,6 +103,11 @@
       } else {
         token = "<" + (options.prefix || CATEGORY_PREFIX[category] || "MASK") + "_" + number + ">";
       }
+      while (!options.template && state.reserved?.has(token)) {
+        const next = nextNumber(state,category);
+        token = token.replace(/_\d+>$/, "_"+next+">");
+        if (!/_\d+>$/.test(token)) break;
+      }
       token = uniqueToken(state, token);
       const entry = { token, original: value, category, label: options.label || "", reviewed: options.reviewed === true };
       state.entries.push(entry);
@@ -249,7 +254,7 @@
 
     function safeFieldValue(value) {
       const v = String(value).trim().replace(/^['"]|['"]$/g, "");
-      if (v.length < 4) return true;
+      if (!v) return true;
       return /^(?:true|false|null|none|undefined|redacted|masked|example|sample|changeme|\*+|<[^>]+>|\$\{[^}]+}|%[^%]+%)$/i.test(v);
     }
 
@@ -392,6 +397,15 @@
 
     function applySecrets(text, state) {
       let output = text;
+      // Explicit credential labels take precedence over generic hash and ID rules.
+      // Keep delimiters so quoted values can round-trip without JSON reserialization.
+      output = output.replace(/\b(password|passwd|pwd|secret|token|api[_-]?key|client[_-]?secret|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|authorization|proxy-authorization|cookie|set-cookie)\b(["']?[ \t]*[:=][ \t]*)("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;&}\]]+)/gi,
+        (all, key, separator, raw) => {
+          const quote = /^["']/.test(raw) ? raw[0] : "";
+          const value = quote ? raw.slice(1,-1) : raw;
+          if (!value || state.byToken.has(value) || /^(?:null|redacted|masked|\*+)$/i.test(value)) return all;
+          return key + separator + quote + maskValue(state,"secrets",value,{prefix:"SECRET"}) + quote;
+        });
       const directPatterns = [
         /\bAKIA[0-9A-Z]{16}\b/g,
         /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b/g,
@@ -405,11 +419,6 @@
       output = output.replace(/\b(Bearer\s+)([A-Za-z0-9._~+/=-]{8,})/gi, (all, prefix, value) => {
         return safeSecret(value) ? all : prefix + maskValue(state, "secrets", value, { prefix: "SECRET" });
       });
-      output = output.replace(/\b(password|passwd|pwd|secret|token|api[_-]?key|client[_-]?secret|access[_-]?key)(\s*[:=]\s*)(["']?)([^\s"',;&]{4,})(["']?)/gi,
-        (all, key, separator, quoteA, value, quoteB) => {
-          if ((quoteA || quoteB) && quoteA !== quoteB) return all;
-          return safeSecret(value) ? all : key + separator + quoteA + maskValue(state, "secrets", value, { prefix: "SECRET" }) + quoteB;
-        });
       output = output.replace(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g,
         value => maskValue(state, "secrets", value, { prefix: "PRIVATE_KEY" }));
       return output;
@@ -417,12 +426,12 @@
 
     function maskNamedFields(text, state, keyPattern, category, prefix, label) {
       let output = String(text);
-      const quoted = new RegExp("(^|[^A-Za-z0-9_])([\\\"']?)(" + keyPattern + ")\\2(\\s*[:=]\\s*)([\\\"'])([^\\\"'\\r\\n]{4,500})\\5", "gim");
+      const quoted = new RegExp("(^|[^A-Za-z0-9_])([\\\"']?)(" + keyPattern + ")\\2(\\s*[:=]\\s*)([\\\"'])([^\\\"'\\r\\n]+)\\5", "gim");
       output = output.replace(quoted, (all, before, keyQuote, key, separator, valueQuote, value) => {
         if (safeFieldValue(value)) return all;
         return before + keyQuote + key + keyQuote + separator + valueQuote + maskValue(state, category, value, { prefix, label }) + valueQuote;
       });
-      const unquoted = new RegExp("(^|[^A-Za-z0-9_])([\\\"']?)(" + keyPattern + ")\\2(\\s*[:=]\\s*)(?![\\\"'])([^\\s,\\r\\n]{4,500})", "gim");
+      const unquoted = new RegExp("(^|[^A-Za-z0-9_])([\\\"']?)(" + keyPattern + ")\\2(\\s*[:=]\\s*)(?![\\\"'])([^\\s,\\r\\n]+)", "gim");
       output = output.replace(unquoted, (all, before, keyQuote, key, separator, value) => {
         if (safeFieldValue(value)) return all;
         return before + keyQuote + key + keyQuote + separator + maskValue(state, category, value, { prefix, label });
@@ -433,9 +442,9 @@
     function applyFieldAwareData(text, state) {
       let output = String(text);
 
-      output = output.replace(/(^|\r?\n)([ \t]*(?:Authorization|Proxy-Authorization)[ \t]*:[ \t]*)([^\r\n]{4,500})/gim,
+      output = output.replace(/(^|\r?\n)([ \t]*(?:Authorization|Proxy-Authorization)[ \t]*:[ \t]*)([^\r\n]+)/gim,
         (all, lineStart, prefix, value) => safeFieldValue(value) ? all : lineStart + prefix + maskValue(state, "secrets", value, { prefix: "AUTH", label: "Authorization header" }));
-      output = output.replace(/(^|\r?\n)([ \t]*(?:Cookie|Set-Cookie)[ \t]*:[ \t]*)([^\r\n]{4,2000})/gim,
+      output = output.replace(/(^|\r?\n)([ \t]*(?:Cookie|Set-Cookie)[ \t]*:[ \t]*)([^\r\n]+)/gim,
         (all, lineStart, prefix, value) => safeFieldValue(value) ? all : lineStart + prefix + maskValue(state, "cookies", value, { prefix: "COOKIE", label: "Cookie header" }));
       output = maskNamedFields(
         output,
@@ -702,7 +711,12 @@
       return output;
     }
 
+    function reserveTokens(text,state) {
+      state.reserved = new Set(String(text).match(/<[A-Z0-9_]+_\d+>/g) || []);
+    }
+
     function sanitizeChunk(text, rawConfig, options, state) {
+      if (!state.reserved) reserveTokens(text,state);
       const config = validateConfig(rawConfig);
       let output = String(text);
       if (options.secrets) {
@@ -886,11 +900,23 @@
       try { createState({ mappings: Array(MAX_IMPORTED_MAPPINGS + 1) }); }
       catch (_) { excessiveMappingsRejected = true; }
       check("Excessive restore mappings are rejected", excessiveMappingsRejected);
+      for (const [label,source,leak] of [
+        ["Quoted JSON credential", JSON.stringify({password:'fixture with "quotes"'}),"fixture"],
+        ["Short credential","pwd=xyz","xyz"],
+        ["Hash-shaped credential","access_token="+"f".repeat(64),"ffff"],
+        ["Long authorization","Authorization: "+"Z".repeat(900),"ZZZZ"],
+        ["Long cookie","Cookie: "+"Y".repeat(3000),"YYYY"],
+        ["Existing token collision","<IP_INTERNAL_1> 10.1.1.1","10.1.1.1"]
+      ]) {
+        const isolated = createState();
+        const result = sanitizeChunk(source,config,options,isolated);
+        check(label,!result.includes(leak) && restore(result,isolated) === source);
+      }
       return results;
     }
 
     return Object.freeze({
-      createState, validateConfig, parseList, discoverIdentities, sanitizeChunk,
+      createState, reserveTokens, validateConfig, parseList, discoverIdentities, sanitizeChunk,
       restore, unmaskValues, entryKey, mappingJSON, countTokens, classifyIPv4, classifyIPv6,
       detectSuggestions, applySuggestions, applyManualValues, runTests
     });

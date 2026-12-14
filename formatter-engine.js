@@ -236,6 +236,9 @@ const LogFormatter = (() => {
       /^(TimeGenerated(?: \[UTC\])?|UserPrincipalName|ResultType|IPAddress|metadata\.event_timestamp|principal\.hostname)$/i.test(c));
     if (columns.length < 2 || !columns.every(Boolean) || lines.length < 2 || (!known && !forced)) return null;
     const records = lines.slice(1).filter(line=>line.length).map(line=>line.split("\t"));
+    if (new Set(columns.map(c=>c.toLowerCase())).size !== columns.length) {
+      return {text:lines.join("\n"),warnings:["Duplicate column names. Original table retained to avoid ambiguous fields."]};
+    }
     if (!records.length || records.some(row=>row.length !== columns.length) || lines.some(l=>/(?:^|\t)"/.test(l))) {
       return {text:lines.join("\n"),warnings:["Quoted cells or inconsistent columns. Original rows retained for review."]};
     }
@@ -270,14 +273,16 @@ const LogFormatter = (() => {
   // Suppress a preview only after matching every labelled value in sequence.
   function expandedRow(lines, custom, collapse) {
     const start = lines.findIndex(line=>/^TimeGenerated(?: \[UTC\])?$/i.test(line.trim()));
-    if (start < 1 || lines[start+1]?.trim() !== lines[0].trim()) return null;
+    if (start < 1 || !fullTime.test(lines[0].trim()) || lines[start+1]?.trim() !== lines[0].trim()) return null;
     const detail = lines.slice(start);
     const values = [];
     for (let i=0; i+1<detail.length; i+=2) {
       if (!isKey(detail[i]) && !custom.has(detail[i].trim().toLowerCase())) break;
       values.push(detail[i+1].trim());
     }
-    const match = values.length >= 3 && values.length <= start &&
+    // A matching timestamp alone is insufficient to hide a preceding event.
+    if (values.length < 3 || values.slice(1).filter((value,i)=>value && value===lines[i+1]?.trim()).length < 2) return null;
+    const match = values.length <= start &&
       values.every((v,i)=>v === lines[i].trim());
     const result = fields(detail,false,custom);
     const prefix = lines.slice(match && collapse ? values.length : 0,start);
@@ -297,13 +302,15 @@ const LogFormatter = (() => {
     if (list) return {...list, mode:"list", headingRanges:[]};
     const custom = new Set(String(options.headings || "").split("\n").map(v=>v.trim().toLowerCase()).filter(Boolean));
     let removed = 0;
-    if (options.removeIcons !== false) lines = lines.filter(line => {
+    if (options.removeIcons !== false && mode !== "alternating" && mode !== "rows") lines = lines.filter(line => {
       if (/^[\s\uE000-\uF8FF]+$/.test(line) && /[\uE000-\uF8FF]/.test(line)) { removed++; return false; }
       return true;
     });
-    const first = lines.findIndex(line => line.trim());
-    lines = first < 0 ? [] : lines.slice(first);
-    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    if (mode !== "alternating" && mode !== "rows") {
+      const first = lines.findIndex(line => line.trim());
+      lines = first < 0 ? [] : lines.slice(first);
+      while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    }
     const columns = String(options.columns || "").split("\n").map(item => item.trim()).filter(Boolean);
     const expanded = (mode === "auto" || mode === "fields") && expandedRow(lines,custom,options.collapse !== false);
     if (expanded || (mode === "auto" && lines.some(line=>custom.has(line.trim().toLowerCase())))) mode = "fields";

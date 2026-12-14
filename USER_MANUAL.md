@@ -87,7 +87,7 @@ Select **Clear text & key** to reset masking, review, and unmask choices.
 
 ## 7. Save or restore sanitized text
 
-Open **Tools & settings** to use these functions:
+Open **Tools & settings** and expand **Files, restore keys and detection settings** to use these functions:
 
 - **Open a local log file** reads a supported text file into the page.
 - **Save sanitized text** downloads the current sanitized result.
@@ -121,7 +121,7 @@ Only load configuration and restore-key files that you created or trust. A badly
 
 ## 9. Built-in safety tests
 
-Open **Tools & settings** and select **Run safety tests**. A release should show every test as `PASS` before use.
+Open **Tools & settings**, expand **Files, restore keys and detection settings** and select **Run safety tests**. A release should show every test as `PASS` before use.
 
 ## 10. Troubleshooting
 
@@ -168,3 +168,9 @@ Choose an entry type, type a note and press Ctrl+Enter. Timestamps record entry 
 **Prepare handoff** includes the case summary, open tasks and questions, and pinned entries. Search filters do not affect it. Include remaining activity if needed. **Copy as shown** sends the preview to the clipboard without masking. **Review in sanitizer** replaces sanitizer input after confirmation and runs a new sanitization, which replaces its current restore mapping.
 
 Use **Save encrypted notes** to download a passphrase-protected file, then verify the download. Save after each change. Save settings does not include notes. The notes file contains committed entries and case fields only. Add unfinished drafts first. Use **Open notes** in a fresh tab to resume. Opening replaces notes only. Source logs and keys are separate. No passphrase recovery is possible. Clear notes and New investigation do not erase downloaded files or the clipboard.
+
+### Managing multiple entries
+
+Use each timestamp row to select an entry or select all visible entries. The shared toolbar pins, edits or deletes the selection. With a single entry selected, Edit opens its full text. Bulk edit changes type, owner or UTC deadline across multiple entries. Blank fields leave previous values alone. Changing type resets completion. Filter or search changes clear selection. Deletion requires confirmation and has no undo.
+
+Use Owner and due date while recording a task or question. Overdue shows open tasks and questions past their UTC deadline when the list is rendered. Due first sorts entries by deadline. These fields are included in encrypted notes and in the handoff for included entries. There are no background reminders.

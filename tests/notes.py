@@ -54,17 +54,51 @@ with sync_playwright() as pw, TemporaryDirectory() as folder:
     p.select_option("#entryType","Task")
     p.fill("#entryText","Check endpoint")
     p.click("#addEntry")
-    p.click("#entries button:text('Mark done')")
+    assert not p.locator("#entries button").count()
+    assert "Finding" not in p.text_content("#entries")
+    p.locator("#entries article",has_text="Check endpoint").locator("input").check()
+    p.click("#doneRows")
     p.select_option("#entryFilter","Open tasks")
     assert not p.locator("#entries article").count()
     p.select_option("#entryFilter","All entries")
-    p.click("#entries button:text('Reopen')")
+    p.locator("#entries article",has_text="Check endpoint").locator("input").check()
+    p.click("#doneRows")
+    p.locator("#entries article",has_text="Check endpoint").locator("input").check()
+    p.click("#editRows")
+    p.fill("#entryOwner","Analyst B")
+    p.fill("#entryDue","2020-01-02T03:04")
+    p.click("#addEntry")
+    p.select_option("#entryFilter","Overdue")
+    assert p.locator("#entries article").count()==1
+    p.select_option("#entryFilter","All entries")
+    for n in range(2):
+        p.fill("#entryText",f"temporary note {n}")
+        p.click("#addEntry")
+    p.fill("#findEntry","temporary note")
+    p.check("#checkAll")
+    p.click("#editRows")
+    p.select_option("#batchType",label="Task")
+    p.fill("#batchOwner","Team C")
+    p.fill("#batchDue","2030-01-02T03:04")
+    p.click("#applyBatch")
+    assert p.text_content("#entries").count("Team C")==2
+    p.check("#checkAll")
+    p.click("#pinRows")
+    assert p.locator("#entries article.pinned").count()==2
+    p.check("#checkAll")
+    p.fill("#findEntry","temporary note 0")
+    assert not p.is_visible("#batch")
+    p.fill("#findEntry","temporary note")
+    p.check("#checkAll")
+    p.click("#deleteRows")
+    p.fill("#findEntry","")
+    assert p.locator("#entries article").count()==3
     p.fill("#findEntry","observation")
     assert p.locator("#entries article").count()==1
     p.fill("#findEntry","")
     if os.getenv("NOTES_SCREEN"): p.screenshot(path=os.environ["NOTES_SCREEN"])
     p.click("#handoff")
-    for text in ["Check endpoint","Important observation","Confirm scope","Shift B"]:
+    for text in ["Analyst B","2020-01-02 03:04 UTC","Check endpoint","Important observation","Confirm scope","Shift B"]:
         assert text in p.text_content("#previewHandoff")
     assert "IP_INTERNAL" not in p.text_content("#previewHandoff")
     p.check("#includeHistory")
@@ -101,10 +135,16 @@ with sync_playwright() as pw, TemporaryDirectory() as folder:
     p.wait_for_selector("#lockBox",state="hidden")
     assert p.input_value("#caseTitle")=="Fictional case"
     assert p.locator("#entries article").count()==4
+    assert "Analyst B" in p.text_content("#entries") and "2020-01-02 03:04 UTC" in p.text_content("#entries")
     for width in [1366,1024,768,390]:
         p.set_viewport_size({"width":width,"height":768})
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth"),width
     p.click("#sanitizerTab")
+    p.click("#settings")
+    for width in [390,1024,1440]:
+        p.set_viewport_size({"width":width,"height":800})
+        assert p.eval_on_selector("#drawer","d=>d.scrollWidth<=d.clientWidth && d.offsetWidth<=440 && d.getBoundingClientRect().right>innerWidth-24"),width
+    p.click("#close")
     p.click("#newCase")
     p.click("#notesTab")
     assert not p.input_value("#caseTitle") and not p.locator("#entries article").count()
