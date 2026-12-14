@@ -10,10 +10,10 @@ Log-Sani runs locally in that browser tab. It does not require installation, a w
 
 Select **How to use** in the application header, or open `help.html`, for the separate in-app guide.
 
-## 2. Sanitize text
+## 2. Sanitize
 
 1. Paste the original log, alert, timeline, or ticket text into the left panel.
-2. Select **Sanitize text**.
+2. Select **Sanitize**.
 3. Read the sanitized result in the right panel.
 4. Check **Review suggestions** for uncertain values.
 5. Select the suggestions you want to hide and choose **Mask selected**. Use **Ignore selected** for values you intentionally want to preserve.
@@ -37,12 +37,12 @@ Log-Sani automatically masks high-confidence sensitive values, including:
 
 Potential investigation evidence is placed in **Review suggestions** instead of being changed automatically. This includes public IP addresses, URLs, MAC addresses, cloud resource IDs, structured identifiers, unknown domains, likely hostnames, and some standalone usernames.
 
-Light-green tokens were masked automatically. Amber tokens were masked after a review decision. Purple tokens were created with **Mask selected text**.
+Token colors indicate the category. Click a token to find its original text.
 
 ## 4. Mask any word or phrase
 
 1. Highlight the exact characters in the left input panel. You may select part of a word, punctuation, or whitespace.
-2. Select **Mask selected text**.
+2. Select **Mask selection**.
 
 The selected characters are replaced everywhere as `<MASK_n>`. Matching is case-sensitive and does not require a complete word.
 
@@ -62,11 +62,11 @@ In the **Masked values** table, select **Unmask** beside the value you want to r
 
 That unique value is restored in every occurrence. Other masked values stay masked. The choice is remembered while the tab remains open and is reapplied if you sanitize the text again.
 
-Select **Clear everything** to reset masking, review, and unmask choices.
+Select **Clear text & key** to reset masking, review, and unmask choices.
 
 ## 7. Save or restore sanitized text
 
-Open **Optional tools and settings** to use these functions:
+Open **Tools & settings** to use these functions:
 
 - **Open a local log file** reads a supported text file into the page.
 - **Save sanitized text** downloads the current sanitized result.
@@ -78,7 +78,7 @@ The restore-key JSON file contains the original sensitive values. Treat it as co
 
 ## 8. Configure detection
 
-Custom masking rules are always visible above **Optional tools and settings**. Detection lists and file actions are inside the optional section.
+Open **Tools & settings** to edit custom masking rules. Detection lists and file actions are inside the optional section.
 
 - **Client domain list:** DNS domains that should be masked automatically. Enter one per line.
 - **Client NetBIOS domain list:** account prefixes such as `EUR` in `EUR\username`.
@@ -100,13 +100,13 @@ Only load configuration and restore-key files that you created or trust. A badly
 
 ## 9. Built-in safety tests
 
-Open **Optional tools and settings** and select **Run safety tests**. A release should show every test as `PASS` before use.
+Open **Tools & settings** and select **Run safety tests**. A release should show every test as `PASS` before use.
 
 ## 10. Troubleshooting
 
 - If the page has no design or buttons do not work, extract the whole ZIP again and keep the files together.
 - If copying is blocked, use **Save sanitized text** or allow clipboard access for the local page.
-- If a value is missed, highlight it and use **Mask selected text**, or add a carefully tested custom rule.
+- If a value is missed, highlight it and use **Mask selection**, or add a carefully tested custom rule.
 - If legitimate evidence is masked, use **Unmask** for that row.
 - If the tab becomes slow, reduce the input size and remove complex custom regular expressions.
 
@@ -117,3 +117,15 @@ Open **Optional tools and settings** and select **Run safety tests**. A release 
 3. Confirm that timestamps, process names, hashes, MITRE IDs, and other needed evidence are still present.
 4. Copy or download only the sanitized result.
 5. Keep the restore key private or delete it when it is no longer needed.
+
+## Workspace controls in the development build
+
+- **Standard** uses the original automatic masks. Additional presets apply the suggested categories described beside the selector. These are review policies, not vendor-specific log parsers. Strict privacy attempts to mask all suggestions. Allowlists still apply. Review the result before sharing. Switching presets resets unmask and review decisions.
+- **New tab** opens a blank isolated investigation. **New investigation** clears the current log, undo history, mappings, decisions, and replacement rules. Detection lists and custom masking rules remain. **Clear text & key** retains replacement rules as well.
+- Use Ctrl+Enter to sanitize, Ctrl+M to mask a selection, Ctrl+F to find text and Ctrl+Shift+C to request a copy. The browser may reserve shortcuts. Escape exits focus or hidden-originals mode.
+- Turn Wrap off for line numbers up to 50,000 lines. Sync scroll links relative vertical positions. Drag the divider, double-click to reset it, or use its arrow keys.
+- Clicking a token highlights matching output tokens and selects the first matching input occurrence. Use Next to inspect others. Category counters filter masked values. Copy all originals includes every page and category.
+- Undo and Redo cover recent removal and formatting operations within a 12-step, four-million-character limit per stack. Editing the input directly clears these stacks. Use normal browser undo for typing.
+- Format JSON keeps number literals and duplicate keys. Format KQL only splits simple pipelines. Check the result before using it. Formatting changes input and requires another sanitization.
+- Changing input or detection settings clears stale output. Restored output cannot be exported with the sanitized buttons. Unresolved suggestions or active unmask overrides prompt before copying or saving. Manual selections and browser clipboard actions remain under your control.
+- Hide originals hides the input and review tables. It does not redact the visible result. Resolve suggestions and unmask overrides first. Never assume every sensitive value was detected.

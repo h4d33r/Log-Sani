@@ -25,18 +25,25 @@
       <h2>Basic workflow</h2>
       <ol>
         <li>Paste the original log into the left panel.</li>
-        <li>Select <strong>Sanitize text</strong>.</li>
-        <li>Light-green tokens were masked automatically.</li>
+        <li>Select <strong>Sanitize</strong>.</li>
+        <li>Click a colored token to find its original value.</li>
         <li>Review the amber suggestions and choose which ones to mask or ignore.</li>
         <li>Read the final result, then copy or save it.</li>
       </ol>
     </section>
 
+    <section class="help-card">
+      <h2>Workspace controls</h2>
+      <p>Ctrl+Enter sanitizes, Ctrl+M masks a selection, Ctrl+F finds text in either pane and Ctrl+Shift+C requests a copy. Turn Wrap off for line numbers. Drag the divider or use its arrow keys.</p>
+      <p>Standard leaves uncertain matches for review. Other presets mask additional suggested categories as described beside the selector. Changing presets resets review choices and unmask overrides.</p>
+      <p>Hide originals conceals the source and tables only. Read the output before screen sharing. Restored results cannot be copied or saved with the sanitized output buttons.</p>
+      <p>New investigation clears the current log, history, mappings, decisions and custom replacements. It retains custom masking rules and detection lists. New tab gives you a separate blank workspace.</p>
+    </section>
     <section class="help-grid">
       <article class="help-card">
-        <h2>Mask selected text</h2>
-        <p>Highlight any exact characters in the original text and select <strong>Mask selected text</strong>. The selection may be a complete word, part of a word, a symbol, or whitespace.</p>
-        <p>Every exact occurrence is replaced with the same purple <code>&lt;MASK_n&gt;</code> token.</p>
+        <h2>Mask selection</h2>
+        <p>Highlight any exact characters in the original text and select <strong>Mask selection</strong>. The selection may be a complete word, part of a word, a symbol, or whitespace.</p>
+        <p>Every exact occurrence is replaced with the same <code>&lt;MASK_n&gt;</code> token.</p>
       </article>
       <article class="help-card">
         <h2>Remove text or formatting</h2>
@@ -52,7 +59,7 @@
       </article>
       <article class="help-card">
         <h2>Automatic and review results</h2>
-        <p>Automatic categories turn green when one or more values are found. The review category turns brighter amber when a value needs your decision.</p>
+        <p>Select a count to filter the masked values. Needs review counts unresolved suggestions.</p>
         <p>Public IPs, URLs, MAC addresses, cloud resource IDs, unknown domains, hostnames, and some identifiers are review items because they may be useful investigation evidence.</p>
       </article>
     </section>

@@ -42,8 +42,305 @@
     let searchIndex = -1;
     let working = false;
 
+    const groups = [
+      ["internalIPs"], ["identities","emails","phones","addresses"],
+      ["clientDomains"], ["secrets","cookies","connections"]
+    ];
+    const groupOf = entry => groups.findIndex(g => g.includes(entry.category)) + 1 || 5;
+    const profiles = [
+      [], ["hostnames","identities","deviceAddresses"], ["structuredIDs","cloudResources"],
+      ["identities","structuredIDs"], ["identities","hostnames"],
+      ["deviceAddresses","hostnames"], ["*"], ["structuredIDs","identities","deviceAddresses","cloudResources"]
+    ];
+    const descriptions = [
+      "Review uncertain matches", "Also mask hosts, usernames and MACs", "Also mask IDs and cloud resources",
+      "Also mask usernames and IDs", "Also mask usernames and hosts · review links",
+      "Also mask hosts and MACs · review public IPs", "Mask all suggestions · allowlist still applies",
+      "Review public IPs, hosts, domains and URLs · mask IDs, usernames and MACs"
+    ];
+    let mode = "empty";
+    const history = [], future = [];
+    function refresh() {
+      const restored = mode === "restored";
+      const exposed = unmaskOverrides.size > 0;
+      $("private").disabled = working || restored || exposed || currentSuggestions.length > 0;
+      const pending = currentSuggestions.length;
+      const ready = !!outputText && !working && !restored && mode === "fresh";
+      $("mode").textContent = restored ? "Restored · sensitive originals" :
+        mode === "stale" ? "Outdated · sanitize again" : !outputText ? "Output" :
+        exposed ? "Originals unmasked" : pending ? "Review required · " + pending : "Sanitized result";
+      $("mode").dataset.level = restored || exposed ? "danger" : pending || mode === "stale" ? "warn" : ready ? "ok" : "";
+      ui.copyBtn.disabled = ui.downloadBtn.disabled = !ready;
+      ui.copyBtn.textContent = restored ? "Copy unavailable" : exposed || pending ? "Review & copy" : "Copy sanitized text";
+      $("undo").disabled = working || !history.length;
+      $("redo").disabled = working || !future.length;
+    }
+    function allowExport() {
+      if (working || mode !== "fresh" || !outputText) return false;
+      const warnings = [];
+      if (currentSuggestions.length) warnings.push(currentSuggestions.length + " unresolved suggestions");
+      if (unmaskOverrides.size) warnings.push("Unmask overrides are active");
+      return !warnings.length || confirm(warnings.join(". ") + ". Output may contain sensitive data. Continue?");
+    }
+    function invalidate() {
+      if (outputText || currentSuggestions.length) {
+        currentSuggestions = [];
+        mode = "stale";
+        renderOutput("");
+        renderSuggestions();
+        setStatus("Text or rules changed. Sanitize again before copying.");
+      }
+      refresh();
+    }
+    function edit(next, destination = history) {
+      if (working || next === undefined || next === ui.input.value) return;
+      destination.push(ui.input.value);
+      while (destination.length > 12 || destination.reduce((n,x) => n+x.length,0) > 4000000) destination.shift();
+      ui.input.value = next;
+      updateInputSize();
+      updateSearchMatches();
+      invalidate();
+    }
+    function transform(next) {
+      future.length = 0;
+      edit(next);
+    }
+    $("undo").onclick = () => edit(history.pop(), future);
+    $("redo").onclick = () => edit(future.pop());
+    $("json").onclick = () => {
+      // Preserve numeric precision, key order and duplicate keys.
+      try { JSON.parse(ui.input.value); } catch { return setStatus("Select a complete JSON document by placing it in the original pane.", "error"); }
+      let depth = 0, last = "";
+      const newline = () => "\n" + "  ".repeat(depth);
+      try {
+        transform(ui.input.value.replace(/"(?:\\.|[^"\\])*"|\s+|./g, c => {
+          if (/^\s/.test(c)) return "";
+          const previous = last;
+          last = c;
+          if (c === "}" || c === "]") {
+            depth--;
+            return (previous === "{" || previous === "[" ? "" : newline()) + c;
+          }
+          const prefix = previous === "{" || previous === "[" || previous === "," ? newline() : "";
+          if (c === "{" || c === "[") if (++depth > 100) throw Error("JSON nesting exceeds 100 levels.");
+          return prefix + (c === ":" ? ": " : c);
+        }));
+      } catch (e) { setStatus(e.message, "error"); }
+    };
+    $("kql").onclick = () => {
+      const source = ui.input.value;
+      if (/\/\/|@["']|\x60|\x7c\x7c/.test(source)) return setStatus("KQL formatter supports simple pipelines without comments, verbatim strings or ||.", "error");
+      transform(source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[ \t]*\|[ \t]*/g,
+        (s,i) => s.trim() === "|" ? (i && source[i-1] !== "\n" ? "\n" : "") + "| " : s));
+    };
+    $("policy").textContent = descriptions[0];
+    $("preset").onchange = () => {
+      $("policy").textContent = descriptions[$("preset").selectedIndex];
+      reviewDecisions.clear();
+      unmaskOverrides.clear();
+      invalidate();
+    };
+    $("settings").onclick = () => { $("feedback").textContent = ""; $("drawer").showModal(); };
+    $("close").onclick = () => $("drawer").close();
+    $("newCase").onclick = () => {
+      if (!confirm("Remove logs, keys, review decisions and custom replacements? Detection lists and custom masking rules will stay.")) return;
+      replacementRules = [];
+      renderReplacementRules();
+      clearAll();
+      $("filter").selectedIndex = $("scope").selectedIndex = 0;
+      ui.input.focus();
+    };
+    for (const id of ["focus","private","wrap","sync"]) {
+      $(id).onclick = () => {
+        const on = $(id).getAttribute("aria-pressed") !== "true";
+        $(id).setAttribute("aria-pressed", String(on));
+        if (id === "wrap") {
+          document.body.classList.toggle("nowrap", !on);
+          updateLines();
+        } else if (id !== "sync") document.body.classList.toggle(id,on);
+        if (id === "private") {
+          $("preset").disabled = $("newCase").disabled = $("focus").disabled = on;
+          $(id).textContent = on ? "Show originals" : "Hide originals";
+          if (on) {
+            document.body.classList.remove("focus");
+            $("focus").setAttribute("aria-pressed","false");
+            window.getSelection().removeAllRanges();
+          }
+        }
+      };
+    }
+    function updateLines() {
+      if (!document.body.classList.contains("nowrap")) return;
+      for (const box of [ui.input,ui.output]) {
+        const count = ((box === ui.input ? box.value : outputText).match(/\n/g) || []).length + 1;
+        const gutter = box.previousElementSibling;
+        if (+gutter.dataset.count !== count) {
+          gutter.dataset.count = count;
+          gutter.textContent = count > 50000 ? "" : Array.from({length:count},(_,i)=>i+1).join("\n");
+        }
+        gutter.scrollTop = box.scrollTop;
+      }
+    }
+    let syncing;
+    for (const box of [ui.input,ui.output]) box.onscroll = () => {
+      box.previousElementSibling.scrollTop = box.scrollTop;
+      if (syncing === box || $("sync").getAttribute("aria-pressed") !== "true") return;
+      const other = box === ui.input ? ui.output : ui.input;
+      syncing = other;
+      other.scrollTop = box.scrollTop / Math.max(1,box.scrollHeight-box.clientHeight) * (other.scrollHeight-other.clientHeight);
+      requestAnimationFrame(() => { syncing = null; });
+    };
+    const divider = $("divider");
+    function split(n) {
+      const width = Math.min(75,Math.max(25,Math.round(n)));
+      divider.parentNode.style.setProperty("--split",width+"%");
+      divider.setAttribute("aria-valuenow",width);
+    }
+    divider.onpointerdown = e => divider.setPointerCapture(e.pointerId);
+    divider.onpointermove = e => {
+      if (!divider.hasPointerCapture(e.pointerId)) return;
+      const rect = divider.parentNode.getBoundingClientRect();
+      split((e.clientX-rect.left)*100/rect.width);
+    };
+    divider.ondblclick = () => split(50);
+    divider.onkeydown = e => {
+      if (["ArrowLeft","ArrowRight"].includes(e.key)) split(+divider.getAttribute("aria-valuenow")+(e.key==="ArrowLeft"?-5:5));
+    };
+    let page = 0;
+    $("backPage").onclick = () => showPage(page-1);
+    $("nextPage").onclick = () => showPage(page+1);
+    function filterRows() { showPage(0); }
+    function showPage(index) {
+      const group = $("filter").selectedIndex;
+      const rows = currentReviewRows.filter(r => !group || groupOf(r.entry) === group);
+      page = Math.max(0,Math.min(index,Math.ceil(rows.length/100)-1));
+      const start = page * 100;
+      $("pages").classList.toggle("hidden",rows.length <= 100);
+      $("range").textContent = (start+1)+"–"+Math.min(start+100,rows.length)+" of "+rows.length;
+      ui.reviewBody.closest(".review-scroll").scrollTop = 0;
+      const labels = {
+        internalIPs: "Internal IP", identities: "Identity", clientDomains: "Client domain",
+        emails: "Email", phones: "Phone number", addresses: "Postal address",
+        secrets: "Secret", cookies: "Cookie header", connections: "Connection string",
+        structuredIDs: "Structured identifier", deviceAddresses: "MAC address", urls: "URL",
+        cloudResources: "Cloud resource ID", publicIPs: "Public IP", manual: "Manual selection", custom: "Custom rule"
+      };
+      ui.reviewBody.replaceChildren();
+      for (const row of rows.slice(start,start+100)) {
+        const tr = document.createElement("tr");
+        tr.dataset.group = groupOf(row.entry);
+        const type = document.createElement("td");
+        const original = document.createElement("td");
+        const replacement = document.createElement("td");
+        const times = document.createElement("td");
+        const action = document.createElement("td");
+        const originalCode = document.createElement("code");
+        const replacementCode = document.createElement("code");
+        const copyValueButton = document.createElement("button");
+        const unmaskValueButton = document.createElement("button");
+        type.textContent = row.entry.label || labels[row.entry.category] || row.entry.category;
+        originalCode.textContent = row.entry.original;
+        replacementCode.textContent = row.entry.token;
+        original.appendChild(originalCode);
+        const replacementInput = document.createElement("input");
+        replacementInput.type = "text";
+        replacementInput.className = "replacement-input";
+        replacementInput.maxLength = 200;
+        replacementInput.placeholder = "Replace with…";
+        replacementInput.value = replacementRules.find(rule => rule.original === row.entry.original)?.replacement || "";
+        replacementInput.setAttribute("aria-label", "Custom replacement for " + row.entry.original);
+        const applyButton = document.createElement("button");
+        applyButton.type = "button";
+        applyButton.textContent = "Apply";
+        applyButton.addEventListener("click", () => changeReplacement(row.entry, replacementInput.value));
+        const resetButton = document.createElement("button");
+        resetButton.type = "button";
+        resetButton.textContent = "Use mask";
+        resetButton.addEventListener("click", () => changeReplacement(row.entry, ""));
+        replacement.append(replacementCode, replacementInput, applyButton, resetButton);
+        times.textContent = String(row.occurrences);
+        copyValueButton.type = "button";
+        copyValueButton.className = "copy-value";
+        copyValueButton.textContent = "Copy original";
+        copyValueButton.setAttribute("aria-label", "Copy " + type.textContent + " value");
+        copyValueButton.addEventListener("click", () => confirm("Copy the sensitive original value?") && copyText(row.entry.original, "Original copied."));
+        unmaskValueButton.type = "button";
+        unmaskValueButton.className = "unmask-value";
+        unmaskValueButton.textContent = "Unmask";
+        unmaskValueButton.setAttribute("aria-label", "Unmask " + type.textContent + " everywhere");
+        unmaskValueButton.addEventListener("click", () => unmaskReviewValue(row.entry));
+        action.className = "row-actions";
+        action.append(copyValueButton, unmaskValueButton);
+        tr.append(type, original, replacement, times, action);
+        ui.reviewBody.appendChild(tr);
+      }
+    }
+    $("filter").onchange = filterRows;
+    document.querySelectorAll(".category").forEach((el,i) => {
+      el.tabIndex = 0;
+      el.setAttribute("role","button");
+      el.title = el.querySelector("small").textContent;
+      el.onclick = () => {
+        if (working || document.body.classList.contains("private")) return;
+        if (i === 4) return ui.suggestionsPanel.scrollIntoView({block:"center"});
+        $("filter").selectedIndex = $("filter").selectedIndex === i+1 ? 0 : i+1;
+        filterRows();
+        ui.reviewPanel.scrollIntoView({block:"center"});
+      };
+      el.onkeydown = e => { if (["Enter"," "].includes(e.key)) { e.preventDefault(); el.click(); } };
+    });
+    ui.output.onclick = e => {
+      if (!e.target.matches("mark") || mode !== "fresh" || document.body.classList.contains("private")) return;
+      const entry = state.byToken.get(e.target.textContent);
+      if (!entry) return;
+      for (const mark of ui.output.querySelectorAll("mark")) mark.classList.toggle("active",mark.textContent === entry.token);
+      $("scope").selectedIndex = 0;
+      ui.searchText.value = entry.original;
+      updateSearchMatches();
+      moveSearch(1);
+      setStatus((entry.label || entry.category) + " · Use Next to inspect repeated matches.");
+    };
+    $("scope").onchange = updateSearchMatches;
+    function selectOutput(start,end) {
+      const walker = document.createTreeWalker(ui.output,NodeFilter.SHOW_TEXT);
+      const range = new Range();
+      let pos = 0, node;
+      while ((node=walker.nextNode())) {
+        const limit = pos+node.length;
+        if (start >= pos && start < limit) range.setStart(node,start-pos);
+        if (end <= limit) {
+          range.setEnd(node,end-pos);
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          ui.output.scrollTop += range.getBoundingClientRect().top-ui.output.getBoundingClientRect().top-50;
+          break;
+        }
+        pos = limit;
+      }
+    }
+    document.addEventListener("keydown", e => {
+      if (working || $("drawer").open) return;
+      if (document.body.classList.contains("private")) {
+        if (e.key === "Escape") $("private").click();
+        return;
+      }
+      if (e.key === "Escape" && document.body.classList.contains("focus")) $("focus").click();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const action = key === "enter" ? ui.sanitizeBtn : key === "m" ? ui.maskSelectionBtn :
+        key === "c" && e.shiftKey ? ui.copyBtn : key === "f" ? ui.searchText :
+        key === "z" && e.target === ui.input && history.length ? $("undo") : null;
+      if (action) {
+        e.preventDefault();
+        if (action === ui.searchText) { action.focus(); action.select(); }
+        else action.click();
+      }
+    });
+
     function setStatus(message, type = "normal") {
       ui.status.textContent = message;
+      $("feedback").textContent = message;
       ui.status.classList.toggle("status-error", type === "error");
       ui.status.classList.toggle("status-success", type === "success");
     }
@@ -166,6 +463,7 @@
         remove.setAttribute("aria-label", "Remove custom rule " + rule.name);
         remove.addEventListener("click", () => {
           customRules.splice(index, 1);
+          invalidate();
           renderCustomRules();
           setStatus("Custom rule removed.", "success");
         });
@@ -190,6 +488,7 @@
         remove.textContent = "Remove replacement";
         remove.addEventListener("click", async () => {
           replacementRules = replacementRules.filter(item => item !== rule);
+          invalidate();
           renderReplacementRules();
           if (ui.input.value) await sanitize();
         });
@@ -212,6 +511,7 @@
       try {
         const validated = SanitizerEngine.validateConfig({ clientDomains: [], netbiosDomains: [], iocAllowlist: [], customRules: [candidate] }).customRules[0];
         customRules.push(validated);
+        invalidate();
         renderCustomRules();
         ui.customRuleName.value = "";
         ui.customRuleValue.value = "";
@@ -219,83 +519,16 @@
       } catch (error) { setStatus(error.message, "error"); }
     }
 
-    function renderReview(text) {
-      const labels = {
-        internalIPs: "Internal IP", identities: "Identity", clientDomains: "Client domain",
-        emails: "Email", phones: "Phone number", addresses: "Postal address",
-        secrets: "Secret", cookies: "Cookie header", connections: "Connection string",
-        structuredIDs: "Structured identifier", deviceAddresses: "MAC address", urls: "URL",
-        cloudResources: "Cloud resource ID", publicIPs: "Public IP", manual: "Manual selection", custom: "Custom rule"
-      };
-      const rows = state.entries.map(entry => {
-        let occurrences = 0;
-        let at = 0;
-        while ((at = text.indexOf(entry.token, at)) !== -1) {
-          occurrences += 1;
-          at += entry.token.length || 1;
-        }
-        return { entry, occurrences };
-      }).filter(row => row.occurrences > 0);
+    function renderReview(counts) {
+      const rows = state.entries.map(entry => ({entry, occurrences: counts.get(entry.token) || 0}))
+        .filter(row => row.occurrences > 0);
       currentReviewRows = rows;
 
-      ui.reviewBody.replaceChildren();
-      for (const row of rows) {
-        const tr = document.createElement("tr");
-        const type = document.createElement("td");
-        const original = document.createElement("td");
-        const replacement = document.createElement("td");
-        const times = document.createElement("td");
-        const action = document.createElement("td");
-        const originalCode = document.createElement("code");
-        const replacementCode = document.createElement("code");
-        const copyValueButton = document.createElement("button");
-        const unmaskValueButton = document.createElement("button");
-        type.textContent = row.entry.label || labels[row.entry.category] || row.entry.category;
-        originalCode.textContent = row.entry.original;
-        replacementCode.textContent = row.entry.token;
-        original.appendChild(originalCode);
-        const replacementInput = document.createElement("input");
-        replacementInput.type = "text";
-        replacementInput.className = "replacement-input";
-        replacementInput.maxLength = 200;
-        replacementInput.placeholder = "Replace with…";
-        replacementInput.value = replacementRules.find(rule => rule.original === row.entry.original)?.replacement || "";
-        replacementInput.setAttribute("aria-label", "Custom replacement for " + row.entry.original);
-        const applyButton = document.createElement("button");
-        applyButton.type = "button";
-        applyButton.textContent = "Apply";
-        applyButton.addEventListener("click", () => changeReplacement(row.entry, replacementInput.value));
-        const resetButton = document.createElement("button");
-        resetButton.type = "button";
-        resetButton.textContent = "Use mask";
-        resetButton.addEventListener("click", () => changeReplacement(row.entry, ""));
-        replacement.append(replacementCode, replacementInput, applyButton, resetButton);
-        times.textContent = String(row.occurrences);
-        copyValueButton.type = "button";
-        copyValueButton.className = "copy-value";
-        copyValueButton.textContent = "Copy";
-        copyValueButton.setAttribute("aria-label", "Copy " + type.textContent + " value");
-        copyValueButton.addEventListener("click", () => copyText(row.entry.original, "Value copied."));
-        unmaskValueButton.type = "button";
-        unmaskValueButton.className = "unmask-value";
-        unmaskValueButton.textContent = "Unmask";
-        unmaskValueButton.setAttribute("aria-label", "Unmask " + type.textContent + " everywhere");
-        unmaskValueButton.addEventListener("click", () => unmaskReviewValue(row.entry));
-        action.className = "row-actions";
-        action.append(copyValueButton, unmaskValueButton);
-        tr.append(type, original, replacement, times, action);
-        ui.reviewBody.appendChild(tr);
-      }
       const replacements = rows.reduce((sum, row) => sum + row.occurrences, 0);
       ui.reviewSummary.textContent = rows.length + " unique value" + (rows.length === 1 ? "" : "s") + ", " + replacements + " replacement" + (replacements === 1 ? "" : "s");
       ui.reviewPanel.classList.toggle("hidden", rows.length === 0);
 
-      const categoryGroups = [
-        ["internalIPs"],
-        ["identities", "emails", "phones", "addresses"],
-        ["clientDomains"],
-        ["secrets", "cookies", "connections"]
-      ];
+      const categoryGroups = groups;
       const badges = [ui.countInternal, ui.countIdentity, ui.countDomain, ui.countSecret];
       categoryGroups.forEach((categories, index) => {
         const categoryRows = rows.filter(row => categories.includes(row.entry.category));
@@ -309,7 +542,7 @@
 
     function updateIocCount() {
       const maskedIocs = currentReviewRows.filter(row => ["publicIPs", "structuredIDs", "deviceAddresses", "urls", "cloudResources"].includes(row.entry.category)).length;
-      const totalIocs = maskedIocs + currentSuggestions.length;
+      const totalIocs = currentSuggestions.length;
       ui.countPublic.textContent = String(totalIocs);
       ui.countPublic.title = maskedIocs + " reviewed and masked; " + currentSuggestions.length + " waiting for review";
       updateCategoryVisuals();
@@ -349,6 +582,7 @@
       ui.suggestionsPanel.classList.toggle("hidden", currentSuggestions.length === 0);
       updateIocCount();
       ui.selectAllSuggestionsBtn.textContent = "Select all";
+      refresh();
     }
 
     function selectedSuggestions() {
@@ -361,9 +595,9 @@
       const selected = selectedSuggestions();
       if (!selected.length) { setStatus("Select at least one suggested value first.", "error"); return; }
       selected.forEach(item => reviewDecisions.set(item.key, "mask"));
-      const selectedKeys = new Set(selected.map(item => item.key));
       const updated = applyReplacementRules(SanitizerEngine.applySuggestions(outputText, selected, state));
-      currentSuggestions = currentSuggestions.filter(item => !selectedKeys.has(item.key));
+      currentSuggestions = SanitizerEngine.detectSuggestions(updated, configFromUI())
+        .filter(item => reviewDecisions.get(item.key) !== "ignore" && !replacementRules.some(rule => rule.replacement.includes(item.value)));
       renderOutput(updated);
       renderSuggestions();
       setStatus(selected.length + " suggested value" + (selected.length === 1 ? " was" : "s were") + " masked.", "success");
@@ -406,12 +640,13 @@
       if (!value) { setStatus("Highlight the exact characters to remove first. Spaces and symbols are supported.", "error"); return; }
       const source = ui.input.value;
       const occurrences = source.split(value).length - 1;
-      ui.input.value = removeAll ? source.split(value).join("") : source.slice(0, start) + source.slice(end);
+      const repeat = mode === "fresh";
+      transform(removeAll ? source.split(value).join("") : source.slice(0, start) + source.slice(end));
       const cursor = removeAll ? Math.min(start, ui.input.value.length) : start;
       ui.input.setSelectionRange(cursor, cursor);
       updateInputSize();
       updateSearchMatches();
-      if (outputText && ui.input.value) await sanitize();
+      if (repeat && ui.input.value) await sanitize();
       else {
         renderOutput("");
         setStatus(removeAll ? occurrences + " exact occurrence" + (occurrences === 1 ? " was" : "s were") + " removed." : "The selected characters were removed.", "success");
@@ -423,7 +658,7 @@
       searchMatches = [];
       searchIndex = -1;
       if (query) {
-        const source = ui.input.value.toLocaleLowerCase();
+        const source = ($("scope").selectedIndex ? outputText : ui.input.value).toLocaleLowerCase();
         const needle = query.toLocaleLowerCase();
         let at = 0;
         while ((at = source.indexOf(needle, at)) !== -1) {
@@ -439,11 +674,11 @@
     function moveSearch(direction) {
       if (!searchMatches.length) { updateSearchMatches(); }
       if (!searchMatches.length) return;
-      searchIndex = (searchIndex + direction + searchMatches.length) % searchMatches.length;
+      searchIndex = searchIndex === -1 && direction === -1 ? searchMatches.length-1 : (searchIndex + direction + searchMatches.length) % searchMatches.length;
       const start = searchMatches[searchIndex];
       const end = start + ui.searchText.value.length;
-      ui.input.focus();
-      ui.input.setSelectionRange(start, end);
+      if ($("scope").selectedIndex) selectOutput(start,end);
+      else { ui.input.focus(); ui.input.setSelectionRange(start, end); }
       ui.searchSummary.textContent = (searchIndex + 1) + " of " + searchMatches.length;
     }
 
@@ -457,20 +692,25 @@
 
     function renderOutput(text) {
       outputText = String(text);
-      if (!outputText) {
-        ui.output.textContent = "";
+      const counts = new Map();
+      if (!outputText || mode === "restored") {
+        ui.output.textContent = outputText;
       } else {
-        const tokens = state.entries.map(e => e.token).filter(token => outputText.includes(token)).sort((a, b) => b.length - a.length);
+        const tokens = state.entries.map(e => e.token).sort((a, b) => b.length - a.length);
         if (!tokens.length) {
           ui.output.textContent = outputText;
         } else {
-          const re = new RegExp("(" + tokens.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g");
+          const standard = tokens.every(token => /^<[A-Z0-9_]+>$/.test(token));
+          const re = standard ? /(<[A-Z0-9_]+>)/g : new RegExp("(" + tokens.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g");
           const fragment = document.createDocumentFragment();
           outputText.split(re).forEach(part => {
             const entry = state.byToken.get(part);
             if (entry) {
               const mark = document.createElement("mark");
               mark.className = "token" + (entry.category === "manual" ? " manual-token" : entry.reviewed ? " review-token" : "");
+              counts.set(part,(counts.get(part) || 0)+1);
+              mark.dataset.group = groupOf(entry);
+              mark.title = (entry.label || entry.category) + " · Locate in original";
               mark.textContent = part;
               fragment.appendChild(mark);
             } else {
@@ -481,15 +721,23 @@
         }
       }
       ui.outputSize.textContent = outputText.length.toLocaleString() + " characters";
-      renderReview(outputText);
+      renderReview(counts);
+      filterRows();
+      updateLines();
+      updateSearchMatches();
+      refresh();
     }
 
     function updateInputSize() {
+      updateLines();
       ui.inputSize.textContent = ui.input.value.length.toLocaleString() + " characters";
     }
 
     function setWorking(value) {
       working = value;
+      ui.input.readOnly = value;
+      $("preset").disabled = value;
+      for (const field of $("drawer").querySelectorAll("input,textarea,select")) field.disabled = value;
       document.querySelectorAll("button").forEach(button => { button.disabled = value; });
       if (!value) {
         if (customRules.length === 0) ui.clearCustomRulesBtn.disabled = true;
@@ -497,6 +745,7 @@
       }
       ui.progress.classList.toggle("hidden", !value);
       if (!value) ui.progress.value = 0;
+      refresh();
     }
 
     function yieldToUI() {
@@ -523,6 +772,7 @@
       if (working) return;
       const source = ui.input.value;
       if (!source) { setStatus("Paste or load text first.", "error"); return; }
+      invalidate();
       let config;
       try { config = configFromUI(); }
       catch (error) { setStatus(error.message, "error"); return; }
@@ -548,18 +798,24 @@
         if (manualMasks.size) sanitizedText = SanitizerEngine.applyManualValues(sanitizedText, Array.from(manualMasks.values()), state);
         sanitizedText = applyReplacementRules(sanitizedText);
         const detectedSuggestions = SanitizerEngine.detectSuggestions(sanitizedText, config).filter(item => !replacementRules.some(rule => rule.replacement.includes(item.value)));
-        const rememberedMasks = detectedSuggestions.filter(item => reviewDecisions.get(item.key) === "mask");
+        const profile = profiles[$("preset").selectedIndex];
+        const automatic = item => profile.includes("*") || profile.includes(item.category);
+        const rememberedMasks = detectedSuggestions.filter(item => automatic(item) || reviewDecisions.get(item.key) === "mask");
         if (rememberedMasks.length) sanitizedText = SanitizerEngine.applySuggestions(sanitizedText, rememberedMasks, state);
         sanitizedText = applyReplacementRules(sanitizedText);
         if (unmaskOverrides.size) sanitizedText = SanitizerEngine.unmaskValues(sanitizedText, state, unmaskOverrides.keys());
-        currentSuggestions = detectedSuggestions.filter(item => !reviewDecisions.has(item.key));
+        // Recheck after replacement so overlapping domains and URLs do not leave stale suggestions.
+        currentSuggestions = (rememberedMasks.length ? SanitizerEngine.detectSuggestions(sanitizedText, config) : detectedSuggestions)
+          .filter(item => reviewDecisions.get(item.key) !== "ignore" && !replacementRules.some(rule => rule.replacement.includes(item.value)));
+        mode = "fresh";
         renderOutput(sanitizedText);
         renderSuggestions();
-        const hiddenValues = state.entries.filter(entry => sanitizedText.includes(entry.token)).length;
+        const hiddenValues = currentReviewRows.length;
         const suggestionText = currentSuggestions.length ? " " + currentSuggestions.length + " possible value" + (currentSuggestions.length === 1 ? " needs" : "s need") + " review." : " No uncertain values need review.";
-        const rememberedText = rememberedMasks.length ? " " + rememberedMasks.length + " saved review choice" + (rememberedMasks.length === 1 ? " was" : "s were") + " applied." : "";
+        const rememberedText = rememberedMasks.length ? " " + rememberedMasks.length + " preset or saved review choice" + (rememberedMasks.length === 1 ? " was" : "s were") + " applied." : "";
         setStatus("Sanitized locally. " + hiddenValues + " unique value" + (hiddenValues === 1 ? " was" : "s were") + " hidden." + rememberedText + suggestionText, "success");
       } catch (error) {
+        invalidate();
         setStatus("Sanitization failed: " + error.message, "error");
       } finally {
         setWorking(false);
@@ -570,13 +826,17 @@
       if (working) return;
       if (!ui.input.value) { setStatus("Paste tokenized text into Input first.", "error"); return; }
       if (!state.entries.length) { setStatus("No restore key is loaded in this tab.", "error"); return; }
+      invalidate();
       setWorking(true);
       setStatus("Restoring from the private key held in this tab…");
       await yieldToUI();
       try {
         currentSuggestions = [];
         renderSuggestions();
-        renderOutput(SanitizerEngine.restore(ui.input.value, state));
+        const restored = SanitizerEngine.restore(ui.input.value, state);
+        mode = "restored";
+        renderOutput(restored);
+        $("drawer").close();
         setStatus("Original values restored using the key held in this tab.", "success");
       } catch (error) {
         setStatus("Restore failed: " + error.message, "error");
@@ -624,18 +884,23 @@
     }
 
     async function copyOutput() {
-      if (!outputText) { setStatus("There is no output to copy.", "error"); return; }
-      await copyText(outputText, "Sanitized text copied.");
+      if (!allowExport()) return;
+      await copyText(outputText, "Result copied.");
     }
 
     async function copyAllReviewValues() {
       if (!currentReviewRows.length) { setStatus("There are no masked values to copy.", "error"); return; }
+      if (!confirm("Copy ALL original sensitive values, including filtered rows?")) return;
       const values = currentReviewRows.map(row => row.entry.original).join("\n");
-      await copyText(values, currentReviewRows.length + " masked value" + (currentReviewRows.length === 1 ? "" : "s") + " copied.");
+      await copyText(values, currentReviewRows.length + " original value" + (currentReviewRows.length === 1 ? "" : "s") + " copied.");
     }
 
     function clearAll() {
+      history.length = future.length = 0;
+      mode = "empty";
       ui.input.value = "";
+      ui.customRuleName.value = ui.customRuleValue.value = "";
+      $("filter").selectedIndex = $("scope").selectedIndex = 0;
       ui.searchText.value = "";
       state = SanitizerEngine.createState();
       currentSuggestions = [];
@@ -651,7 +916,13 @@
       setStatus("Cleared. Text, restore key and review choices were removed from memory.", "success");
     }
 
-    ui.input.addEventListener("input", () => { updateInputSize(); updateSearchMatches(); });
+    ui.input.addEventListener("input", () => {
+      history.length = future.length = 0;
+      invalidate();
+      updateInputSize();
+      updateSearchMatches();
+    });
+    for (const field of [ui.clientDomains,ui.netbiosDomains,ui.iocAllowlist]) field.addEventListener("input", invalidate);
     ui.searchText.addEventListener("input", updateSearchMatches);
     ui.searchText.addEventListener("keydown", event => {
       if (event.key === "Enter") { event.preventDefault(); moveSearch(event.shiftKey ? -1 : 1); }
@@ -677,13 +948,14 @@
       ui.customRuleValue.placeholder = ui.customRuleType.value === "regex" ? "\\bCASE-[0-9]+\\b" : "CLIENT-CASE-123";
     });
     ui.clearCustomRulesBtn.addEventListener("click", () => {
+        invalidate();
       customRules = [];
       renderCustomRules();
       setStatus("Custom rules cleared from this tab.", "success");
     });
 
     ui.downloadBtn.addEventListener("click", () => {
-      if (!outputText) { setStatus("There is no output to download.", "error"); return; }
+      if (!allowExport()) return;
       downloadFile("log-sani-output.txt", outputText, "text/plain;charset=utf-8");
       setStatus("Output download created locally.", "success");
     });
@@ -704,6 +976,9 @@
     ui.fileInput.addEventListener("change", async event => {
       try {
         ui.input.value = await readLocalFile(event.target.files[0]);
+        $("drawer").close();
+        history.length = future.length = 0;
+        invalidate();
         updateInputSize();
         updateSearchMatches();
         setStatus("File loaded locally. It has not been uploaded.", "success");
@@ -716,7 +991,7 @@
         const parsed = JSON.parse(await readLocalFile(event.target.files[0], 20 * 1024 * 1024));
         if (parsed.format !== "log-sani-mapping" || parsed.version !== 1 || !Array.isArray(parsed.mappings)) throw new Error("Not a supported Log-Sani mapping file.");
         state = SanitizerEngine.createState(parsed);
-        renderOutput(outputText);
+        invalidate();
         setStatus("Restore key loaded with " + state.entries.length + " original values.", "success");
       } catch (error) { setStatus("Restore-key load failed: " + error.message, "error"); }
       event.target.value = "";
@@ -727,6 +1002,7 @@
         const parsed = JSON.parse(await readLocalFile(event.target.files[0], 2 * 1024 * 1024));
         if (parsed.format && parsed.format !== "log-sani-config") throw new Error("Not a supported Log-Sani config file.");
         applyConfig(parsed);
+        invalidate();
         setStatus("Configuration imported.", "success");
       } catch (error) { setStatus("Config import failed: " + error.message, "error"); }
       event.target.value = "";

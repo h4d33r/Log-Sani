@@ -2,7 +2,7 @@
 
 Log-Sani is a local-only browser tool for sanitizing SOC timelines, logs, ticket notes, and other text before sharing it.
 
-**Current version: v1.1.0-preview.3**
+**Current version: v1.2.0-dev.1**
 
 Custom replacements: edit the Replacement column beside a masked value, then Apply. Save settings exports reusable original-to-replacement rules; keep this file private because it contains original values.
 
@@ -10,9 +10,9 @@ Custom replacements: edit the Replacement column beside a masked value, then App
 
 1. Extract the complete ZIP. Keep `index.html`, the JavaScript files, `styles.css`, and the `assets` folder together.
 2. Open `index.html` in a modern browser.
-3. Paste text and select **Sanitize text**.
+3. Paste text and select **Sanitize**.
 4. Clearly sensitive values are masked automatically. Review uncertain values and choose whether to mask them.
-5. Highlight any exact characters, including part of a word, and select **Mask selected text** to mask them everywhere.
+5. Highlight any exact characters, including part of a word, and select **Mask selection** to mask them everywhere.
 6. Use the removal actions for unwanted text, whitespace, line breaks, namespaces, or symbols.
 7. To restore one masked value, select **Unmask** beside it in the **Masked values** table.
 
@@ -58,18 +58,18 @@ Values that may be investigation evidence are not changed automatically. Public 
 
 An email such as `jakub.kadasi@something.com` is masked completely as one `<EMAIL_n>` token. If `jakub.kadasi` also appears separately in the text, that standalone identity receives its own `<USER_n>` token. A dotted name with no supporting identity context is shown for review instead of being masked automatically.
 
-Light-green tokens were masked automatically. Amber tokens were selected from the review list. Purple tokens were created with **Mask selected text**. Automatic category cards turn green when they contain results.
+Click a colored token to find its original value. Amber tokens were selected from the review list. Purple tokens were created with **Mask selection**. Automatic category cards turn green when they contain results.
 
-Review choices are remembered in the current tab. Running sanitization again automatically reapplies earlier **Mask selected** and **Ignore selected** decisions. Selecting **Clear everything** or closing the tab resets them.
+Review choices are remembered in the current tab. Running sanitization again automatically reapplies earlier **Mask selected** and **Ignore selected** decisions. Selecting **Clear text & key** or closing the tab resets them.
 
-Individual **Unmask** choices are also remembered in the current tab. Unmasking restores that original value everywhere in the sanitized result and removes it from the restore key while leaving every other masked value unchanged. Selecting **Clear everything** or closing the tab resets these choices.
+Individual **Unmask** choices are also remembered in the current tab. Unmasking restores that original value everywhere in the sanitized result and removes it from the restore key while leaving every other masked value unchanged. Selecting **Clear text & key** or closing the tab resets these choices.
 
 ## Privacy and security
 
 - The Content Security Policy blocks network access and allows scripts, styles, and images only from the extracted local project folder.
 - There is no `fetch`, XHR, WebSocket, beacon, analytics, or remote asset code.
 - Input, output, mappings, and configuration are never written to browser storage or cookies.
-- Everything remains in page memory and disappears when the tab closes or **Clear everything** is selected.
+- Everything remains in page memory and disappears when the tab closes or **Clear text & key** is selected.
 - Mapping/config files are created or read only after an explicit download/upload action.
 - User-controlled log text and imported values are rendered with DOM text nodes, not HTML parsing.
 - Imported files and configuration structures have size and count limits.
@@ -86,14 +86,18 @@ The **Unmask** button in the **Masked values** table is different: it restores o
 
 ## Custom rules
 
-The always-visible **Custom masking rules** section is above **Optional tools and settings**. Enter a name, choose **Exact text** or **Regular expression**, enter the value to match, choose a replacement token, and select **Add rule**.
+Open **Tools & settings** to find **Custom masking rules**. Enter a name, choose **Exact text** or **Regular expression**, enter the value to match, choose a replacement token, and select **Add rule**.
 
-Use `{n}` in the replacement to generate unique reversible tokens. **Exact text** treats punctuation literally and is the safer default. **Regular expression** uses JavaScript syntax without surrounding slash characters; complex expressions can make the tab slow. Rules stay only in the current tab unless you select **Save these settings**.
+Use `{n}` in the replacement to generate unique reversible tokens. **Exact text** treats punctuation literally and is the safer default. **Regular expression** uses JavaScript syntax without surrounding slash characters; complex expressions can make the tab slow. Rules stay only in the current tab unless you select **Save settings**.
 
 ## Self-tests
 
-Open **Optional tools and settings** and select **Run safety tests**. The built-in fixtures cover IPv4/IPv6 classification, field-aware secrets, automatic account masking, partial-text masking, consistent path reuse, Windows and registry-path protection, built-in account protection, allowlisting, hash and filename false-positive protection, emails, phone numbers, postal addresses, infrastructure review suggestions, custom rules, and restoration.
+Open **Tools & settings** and select **Run safety tests**. The built-in fixtures cover IPv4/IPv6 classification, field-aware secrets, automatic account masking, partial-text masking, consistent path reuse, Windows and registry-path protection, built-in account protection, allowlisting, hash and filename false-positive protection, emails, phone numbers, postal addresses, infrastructure review suggestions, custom rules, and restoration.
 
 ## License
 
 MIT
+
+## Developer checks
+
+Run `python tests/workspace.py` with Python Playwright and its Chromium browser installed. Set the CHROMIUM environment variable for a different Chromium executable. These dependencies are only for automated tests. The application still opens directly from disk.

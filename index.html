@@ -12,18 +12,31 @@
     <div class="brand">
       <img class="brand-mark" src="assets/log-sani-eye.webp" alt="" aria-hidden="true">
       <div>
-        <div class="eyebrow">Private local utility</div>
+        <div class="eyebrow">Analyst workspace</div>
         <h1>Log-Sani</h1>
-        <p>Hide sensitive data before sharing logs</p>
+
       </div>
     </div>
     <div class="header-actions">
-      <a class="page-link" href="help.html">How to use</a>
-      <div class="privacy">Local only · no network or storage</div>
+      <button id="private" aria-pressed="false" title="Resolve suggestions first. Hides input and review tables only. Check output before sharing.">Hide originals</button>
+      <button id="settings">Tools &amp; settings</button>
+      <a target="_blank" rel="noopener" class="page-link" href="help.html">How to use</a>
+      <div class="privacy">Local only</div>
     </div>
   </header>
 
   <main>
+    <div class="controls">
+      <select id="preset" aria-label="Detection preset">
+        <option>Standard</option><option>Defender XDR</option><option>Sentinel</option><option>Entra ID</option><option>Phishing</option><option>Network</option><option>Strict privacy</option><option>Preserve IOCs</option>
+      </select>
+      <span id="policy"></span>
+      <button id="wrap" aria-pressed="true" title="Turn wrap off for line numbers">Wrap</button>
+      <button id="sync" aria-pressed="true">Sync scroll</button>
+      <button id="focus" aria-pressed="false">Focus</button>
+      <a class="page-link" href="index.html" target="_blank" rel="noopener" title="Open a separate investigation without sharing data">New tab</a>
+      <button id="newCase">New investigation</button>
+    </div>
     <section class="category-bar" aria-label="Automatic detection">
       <div class="category auto"><span class="category-text"><strong>Internal IPs</strong><small>Private, loopback and link-local</small></span><span class="category-mode">Automatic</span><span id="countInternal" class="count">0</span></div>
       <div class="category auto"><span class="category-text"><strong>Identities</strong><small>Accounts, emails, phones, addresses and SIDs</small></span><span class="category-mode">Automatic</span><span id="countIdentity" class="count">0</span></div>
@@ -34,30 +47,33 @@
 
     <section class="panes">
       <div class="pane">
-        <div class="pane-head"><h2>1 · Paste original text</h2><span id="inputSize">0 characters</span></div>
-        <textarea id="input" class="editor" spellcheck="false" autocomplete="off" placeholder="Paste a Defender timeline, logs, ticket notes, or other text…" aria-label="Input text"></textarea>
+        <div class="pane-head"><h2>Original log</h2><span id="inputSize">0 characters</span></div>
+        <div class="surface"><pre class="lines" aria-hidden="true"></pre><textarea id="input" class="editor" spellcheck="false" autocomplete="off" placeholder="Paste a Defender timeline, logs, ticket notes, or other text…" aria-label="Input text"></textarea></div>
       </div>
+      <div id="divider" tabindex="0" role="separator" aria-label="Resize editors" aria-orientation="vertical" aria-valuenow="50"></div>
       <div class="pane">
-        <div class="pane-head"><h2>Sanitized result</h2><span id="outputSize">0 characters</span></div>
-        <pre id="output" class="output" tabindex="0" aria-label="Sanitized output"></pre>
+        <div class="pane-head"><h2 id="mode" aria-live="polite">Output</h2><span id="outputSize">0 characters</span></div>
+        <div class="surface"><pre class="lines" aria-hidden="true"></pre><pre id="output" class="output" tabindex="0" aria-label="Result"></pre></div>
       </div>
     </section>
 
-    <section class="text-tools" aria-label="Search original text">
-      <label for="searchText">Search original text</label>
-      <input id="searchText" type="search" autocomplete="off" placeholder="Find text, spaces or symbols">
+    <section class="text-tools" aria-label="Find">
+      <select id="scope" aria-label="Find in"><option>Original</option><option>Output</option></select>
+      <input aria-label="Find text" id="searchText" type="search" autocomplete="off" placeholder="Find text, spaces or symbols">
       <button type="button" id="searchPreviousBtn">Previous</button>
       <button type="button" id="searchNextBtn">Next</button>
       <span id="searchSummary" aria-live="polite">0 matches</span>
+      <button id="undo">Undo</button><button id="redo">Redo</button>
+      <button id="json">Format JSON</button><button id="kql" title="Split simple KQL pipelines onto lines">Format KQL</button>
     </section>
 
     <section class="toolbar" aria-label="Main actions">
-      <button type="button" id="sanitizeBtn" class="primary">Sanitize text</button>
-      <button type="button" id="maskSelectionBtn" class="manual-action" title="Masks the exact highlighted characters, including part of a word">Mask selected text</button>
+      <button type="button" id="sanitizeBtn" class="primary">Sanitize <kbd>Ctrl ↵</kbd></button>
+      <button type="button" id="maskSelectionBtn" class="manual-action" title="Masks the exact highlighted characters, including part of a word">Mask selection</button>
       <button type="button" id="removeSelectionBtn" class="remove-action" title="Removes only the highlighted occurrence from the original text">Remove selected</button>
       <button type="button" id="removeAllMatchesBtn" class="remove-action" title="Removes every exact occurrence of the highlighted characters">Remove all matches</button>
-      <button type="button" id="copyBtn">Copy sanitized text</button>
-      <button type="button" id="clearBtn" class="danger">Clear everything</button>
+      <button type="button" id="copyBtn">Copy result</button>
+      <button type="button" id="clearBtn" class="danger">Clear text & key</button>
     </section>
 
     <div class="status-row">
@@ -80,8 +96,8 @@
 
     <section id="reviewPanel" class="review hidden" aria-labelledby="reviewTitle">
       <div class="review-head">
-        <h2 id="reviewTitle">Masked values — edit Replacement to use your own text</h2>
-        <div class="review-actions"><span id="reviewSummary"></span><button type="button" id="copyReviewBtn">Copy all values</button></div>
+        <h2 id="reviewTitle">Masked values</h2>
+        <div class="review-actions"><select id="filter" aria-label="Filter masked values"><option>All types</option><option>Internal IPs</option><option>Identities</option><option>Client domains</option><option>Secrets</option><option>Other</option></select><span id="pages" class="hidden"><button id="backPage">Previous</button> <span id="range"></span> <button id="nextPage">Next</button></span><span id="reviewSummary"></span><button type="button" id="copyReviewBtn">Copy all originals</button></div>
       </div>
       <div class="review-scroll">
         <table>
@@ -91,6 +107,9 @@
       </div>
     </section>
 
+    <dialog id="drawer" aria-label="Tools and settings">
+      <div class="controls"><h2>Tools &amp; settings</h2><button id="close">Done</button></div>
+      <p id="feedback" role="status"></p>
     <section class="custom-rules-panel" aria-labelledby="customRulesTitle">
       <div class="section-head">
         <div><h2 id="customRulesTitle">Custom masking rules</h2><p>Always mask organization-specific text or patterns.</p></div>
@@ -133,7 +152,7 @@
       </div>
     </section>
 
-    <details>
+    <details open>
       <summary>Optional tools and settings</summary>
       <div class="rules">
         <div class="advanced-grid">
@@ -160,6 +179,7 @@
         <div id="testsResult" class="tests hidden" role="status" aria-live="polite"></div>
       </div>
     </details>
+  </dialog>
   </main>
 
   <script src="sanitizer-engine.js" defer></script>
